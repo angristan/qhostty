@@ -7,6 +7,9 @@ set(CMAKE_AUTORCC ON)
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core DBus Gui Network Widgets OpenGL OpenGLWidgets)
 find_package(OpenGL REQUIRED COMPONENTS EGL)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(XKB REQUIRED IMPORTED_TARGET xkbcommon)
+pkg_check_modules(KEYBOARD REQUIRED IMPORTED_TARGET wayland-client xkbcommon-x11 xproto)
 find_package(LayerShellQt QUIET)
 find_package(KF6WindowSystem QUIET)
 find_package(KF6GlobalAccel QUIET)
@@ -22,6 +25,8 @@ qt_add_library(qhostty_frontend STATIC
   src/InspectorWindow.h
   src/InputCoordinates.cpp
   src/InputCoordinates.h
+  src/KeyboardLayout.cpp
+  src/KeyboardLayout.h
   src/KeyEventTranslation.cpp
   src/KeyEventTranslation.h
   src/GlobalShortcuts.cpp
@@ -53,6 +58,8 @@ target_link_libraries(qhostty_frontend PUBLIC
   Qt6::OpenGL
   Qt6::OpenGLWidgets
   OpenGL::EGL
+  PRIVATE PkgConfig::XKB
+  PkgConfig::KEYBOARD
 )
 if(TARGET LayerShellQt::Interface)
   target_link_libraries(qhostty_frontend PRIVATE LayerShellQt::Interface)
@@ -119,6 +126,7 @@ if(BUILD_TESTING)
   target_compile_options(qhostty_key_event_translation_test PRIVATE
     -Wall -Wextra -Wpedantic)
   target_link_libraries(qhostty_key_event_translation_test PRIVATE
+    PkgConfig::XKB
     Qt6::Core
     Qt6::Gui
     Qt6::Test

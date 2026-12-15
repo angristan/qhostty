@@ -40,7 +40,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             appstream cmake desktop-file-utils libfontconfig-dev libfreetype-dev \
-            libegl-dev libegl-mesa0 libgl1-mesa-dri libgl-dev libharfbuzz-dev libxkbcommon-dev ninja-build \
+            libegl-dev libegl-mesa0 libgl1-mesa-dri libgl-dev libharfbuzz-dev \
+            libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev x11proto-dev \
+            xkb-data pkg-config ninja-build \
             libopengl-dev libxcb-cursor0 xauth xvfb
 
       - name: Configure

@@ -1145,7 +1145,7 @@ bool TerminalWidget::sendKey(QKeyEvent* event, ghostty_input_action_e action) {
       break;
   }
 
-  const uint32_t unshifted = ghosttyUnshiftedCodepoint(*event);
+  const uint32_t unshifted = m_app->keyboardLayout().unshiftedCodepoint(*event);
   const QByteArray text = ghosttyKeyText(*event, unshifted);
 
   int consumedBits = GHOSTTY_MODS_NONE;
