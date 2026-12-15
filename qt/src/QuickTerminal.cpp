@@ -11,6 +11,8 @@
 
 #ifdef QHOSTTY_HAS_LAYER_SHELL
 #include <LayerShellQt/window.h>
+#include <QDBusConnection>
+#include <QDBusReply>
 #endif
 #ifdef QHOSTTY_HAS_KWINDOWSYSTEM
 #include <KWindowEffects>
@@ -99,6 +101,26 @@ QuickTerminalSettings QuickTerminalSettings::fromConfig(
 
 QScreen* QuickTerminalSettings::targetScreen() const {
   if (screen == Screen::Mouse) {
+#ifdef QHOSTTY_HAS_LAYER_SHELL
+    // Wayland only reports pointer coordinates over our own surfaces. Size
+    // the layer for KWin's active output before the compositor places it.
+    if (QGuiApplication::screens().size() > 1 &&
+        QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
+      auto request = QDBusMessage::createMethodCall(
+          QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"),
+          QStringLiteral("org.kde.KWin"), QStringLiteral("activeOutputName"));
+      request.setAutoStartService(false);
+      const QDBusReply<QString> output =
+          QDBusConnection::sessionBus().call(request, QDBus::Block, 100);
+      if (output.isValid() && !output.value().isEmpty()) {
+        for (auto* candidate : QGuiApplication::screens()) {
+          if (candidate->name() == output.value()) {
+            return candidate;
+          }
+        }
+      }
+    }
+#endif
     if (QScreen* hovered = QGuiApplication::screenAt(QCursor::pos())) {
       return hovered;
     }
@@ -204,7 +226,12 @@ void showQuickTerminal(MainWindow* window,
     layer->setDesiredSize(target.size());
     layer->setExclusiveZone(0);
     layer->setScope(settings.scope);
-    layer->setScreen(screen);
+    if (settings.screen == QuickTerminalSettings::Screen::Mouse) {
+      // Wayland clients cannot track the pointer outside their own windows.
+      layer->setWantsToBeOnActiveScreen(true);
+    } else {
+      layer->setScreen(screen);
+    }
     switch (settings.layer) {
       case QuickTerminalSettings::Layer::Background:
         layer->setLayer(LayerShellQt::Window::LayerBackground);
@@ -279,7 +306,12 @@ void showQuickTerminal(MainWindow* window,
 #endif
   window->show();
   window->raise();
-  window->activateWindow();
+  if (!layerShell) {
+    window->activateWindow();
+  } else if (settings.keyboardInteractivity ==
+             QuickTerminalSettings::KeyboardInteractivity::None) {
+    return;
+  }
   if (TerminalTab* tab = window->currentTab();
       tab != nullptr && tab->activeTerminal() != nullptr) {
     tab->activeTerminal()->setFocus(Qt::ShortcutFocusReason);

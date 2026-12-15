@@ -10,7 +10,6 @@
 class CommandPalette;
 class GhosttyApp;
 class QCloseEvent;
-class QEvent;
 class QStackedWidget;
 class QTabBar;
 class TerminalTab;
@@ -49,7 +48,6 @@ class MainWindow final : public QMainWindow {
   void closeConfirmed();
 
  protected:
-  void changeEvent(QEvent* event) override;
   void closeEvent(QCloseEvent* event) override;
 
  private:
@@ -59,6 +57,7 @@ class MainWindow final : public QMainWindow {
     Never,
   };
 
+  bool ownsFocus() const;
   TerminalTab* tabFor(TerminalWidget* terminal) const;
   void closeTab(int index);
   void detachTab(int index);
