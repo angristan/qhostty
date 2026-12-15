@@ -68,19 +68,20 @@ MainWindow::MainWindow(GhosttyApp* app,
     }
     m_stack->removeWidget(page);
     m_stack->insertWidget(to, page);
-    m_stack->setCurrentIndex(to);
+    m_stack->setCurrentIndex(m_tabBar->currentIndex());
   });
   connect(m_tabBar, &QTabBar::customContextMenuRequested, this,
           [this](const QPoint& position) {
-            const int index = m_tabBar->tabAt(position);
-            if (index < 0) {
+            auto* page = m_stack->widget(m_tabBar->tabAt(position));
+            if (page == nullptr) {
               return;
             }
-            QMenu menu(this);
-            QAction* detach = menu.addAction(tr("Detach Tab"));
-            if (menu.exec(m_tabBar->mapToGlobal(position)) == detach) {
-              detachTab(index);
-            }
+            auto* menu = new QMenu(this);
+            menu->setAttribute(Qt::WA_DeleteOnClose);
+            // A shell may exit and shift the tab indices while the menu is open.
+            menu->addAction(tr("Detach Tab"), page,
+                            [this, page] { detachTab(m_stack->indexOf(page)); });
+            menu->popup(m_tabBar->mapToGlobal(position));
           });
 
   m_app->registerWindow(this);

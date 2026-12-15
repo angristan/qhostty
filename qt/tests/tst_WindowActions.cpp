@@ -12,11 +12,14 @@
 #include <QApplication>
 #include <QLabel>
 #include <QMenu>
+#include <QPointer>
 #include <QProgressBar>
+#include <QScopedPointer>
 #include <QScrollBar>
 #include <QStackedWidget>
 #include <QTabBar>
 #include <QTemporaryFile>
+#include <QTimer>
 #include <QtTest>
 
 #include <cstdlib>
@@ -78,6 +81,9 @@ class WindowActionsTest final : public QObject {
 
  private slots:
   void routesTabAndSplitActions();
+  void movingBackgroundTabPreservesFocus();
+  void detachUsesOriginalTab_data();
+  void detachUsesOriginalTab();
   void halvesOnlyTheSplitPane();
   void keepsFocusWhenBackgroundPaneCloses();
   void navigatesWithinSplitColumn();
@@ -89,6 +95,69 @@ class WindowActionsTest final : public QObject {
   void keepsTabAsTerminalInput();
   void controlsTabBarVisibility();
 };
+
+void WindowActionsTest::movingBackgroundTabPreservesFocus() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  auto* first = window.currentTab();
+  window.addTab();
+  window.addTab();
+  auto* selected = window.currentTab();
+  window.show();
+  QTRY_VERIFY(selected->activeTerminal()->hasFocus());
+
+  ghostty_action_s action{};
+  action.tag = GHOSTTY_ACTION_MOVE_TAB;
+  action.action.move_tab.amount = 1;
+  QVERIFY(window.handleAction(first->activeTerminal(), action).value_or(false));
+  auto* stack = window.findChild<QStackedWidget*>();
+  QVERIFY(stack);
+  QCOMPARE(stack->indexOf(first), 1);
+  QCOMPARE(window.currentTab(), selected);
+  QVERIFY(selected->activeTerminal()->hasFocus());
+}
+
+void WindowActionsTest::detachUsesOriginalTab_data() {
+  QTest::addColumn<int>("closing");
+  QTest::newRow("earlier tab closes") << 0;
+  QTest::newRow("target closes") << 1;
+}
+
+void WindowActionsTest::detachUsesOriginalTab() {
+  QFETCH(int, closing);
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.addTab();
+  QPointer<TerminalTab> target = window.currentTab();
+  window.addTab();
+  auto* last = window.currentTab();
+  window.show();
+  auto* bar = window.findChild<QTabBar*>();
+  QVERIFY(bar);
+  QTimer::singleShot(0, &window, [=] {
+    auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+    QVERIFY(menu);
+    bar->tabCloseRequested(closing);
+    menu->setActiveAction(menu->actions().first());
+    QTest::keyClick(menu, Qt::Key_Return);
+  });
+  bar->customContextMenuRequested(bar->tabRect(1).center());
+  QTRY_VERIFY(bar->count() < 3);
+  QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+  QScopedPointer<QWidget> detached;
+  for (auto* tab : {target.data(), last}) {
+    if (tab && tab->window() != &window) {
+      detached.reset(tab->window());
+    }
+  }
+  QCOMPARE(last->window(), &window);
+  QCOMPARE(bar->count(), closing == 0 ? 1 : 2);
+  if (closing == 0) {
+    QVERIFY(target && target->window() != &window);
+  }
+}
 
 void WindowActionsTest::halvesOnlyTheSplitPane() {
   GhosttyApp ghostty;
