@@ -11,6 +11,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
+#include <QDialog>
 #include <QLabel>
 #include <QMenu>
 #include <QMimeData>
@@ -94,6 +95,8 @@ class WindowActionsTest final : public QObject {
   void zoomRequiresMultiplePanes();
   void routesTerminalStateActions();
   void calculatesQuickTerminalGeometry();
+  void quickTerminalAutohide_data();
+  void quickTerminalAutohide();
   void enumeratesGlobalBindings();
   void mapsMouseCoordinates();
   void keepsTabAsTerminalInput();
@@ -383,6 +386,42 @@ void WindowActionsTest::enumeratesGlobalBindings() {
            QKeySequence(QKeyCombination(Qt::ControlModifier | Qt::ShiftModifier,
                                         Qt::Key_G)));
   ghostty_config_free(config);
+}
+
+void WindowActionsTest::quickTerminalAutohide_data() {
+  QTest::addColumn<bool>("autohide");
+  QTest::newRow("enabled") << true;
+  QTest::newRow("disabled") << false;
+}
+
+void WindowActionsTest::quickTerminalAutohide() {
+  QFETCH(bool, autohide);
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  QWidget other;
+  other.show();
+  MainWindow quick(&ghostty, nullptr, nullptr, true,
+                   MainWindow::Role::QuickTerminal);
+  QuickTerminalSettings settings;
+  settings.autohide = autohide;
+  showQuickTerminal(&quick, settings);
+  QTRY_VERIFY(quick.isActiveWindow());
+
+  QDialog dialog(&quick);
+  dialog.show();
+  dialog.activateWindow();
+  QTRY_VERIFY(dialog.isActiveWindow());
+  QTest::qWait(150);
+  QVERIFY(quick.isVisible());
+
+  other.activateWindow();
+  QTRY_VERIFY(other.isActiveWindow());
+  if (autohide) {
+    QTRY_VERIFY(!quick.isVisible());
+  } else {
+    QTest::qWait(150);
+    QVERIFY(quick.isVisible());
+  }
 }
 
 void WindowActionsTest::calculatesQuickTerminalGeometry() {

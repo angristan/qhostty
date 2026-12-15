@@ -5,9 +5,9 @@
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
 
+#include <QApplication>
 #include <QCloseEvent>
 #include <QDebug>
-#include <QEvent>
 #include <QInputDialog>
 #include <QMenu>
 #include <QStackedWidget>
@@ -85,6 +85,26 @@ MainWindow::MainWindow(GhosttyApp* app,
           });
 
   m_app->registerWindow(this);
+  if (isQuickTerminal()) {
+    // Follow focus into our dialogs and popups, including when the user
+    // switches directly from a dialog to an unrelated window.
+    connect(qGuiApp, &QGuiApplication::focusWindowChanged, this,
+            [this, focused = false]() mutable {
+              const bool wasFocused = focused;
+              focused = ownsFocus();
+              if (wasFocused && !focused && m_quickTerminalAutohide &&
+                  isVisible()) {
+                // Wayland may briefly report no focus between two windows.
+                QTimer::singleShot(50, this, [this]() {
+                  if (m_quickTerminalAutohide && isVisible() &&
+                      !ownsFocus()) {
+                    hide();
+                  }
+                });
+              }
+            });
+  }
+
   if (createInitialTab) {
     addTab(baseConfig);
   }
@@ -322,16 +342,14 @@ void MainWindow::closeConfirmed() {
   close();
 }
 
-void MainWindow::changeEvent(QEvent* event) {
-  QMainWindow::changeEvent(event);
-  if (event->type() == QEvent::ActivationChange && isQuickTerminal() &&
-      m_quickTerminalAutohide && isVisible() && !isActiveWindow()) {
-    QTimer::singleShot(50, this, [this]() {
-      if (isVisible() && !isActiveWindow()) {
-        hide();
-      }
-    });
+bool MainWindow::ownsFocus() const {
+  for (auto* widget = QApplication::activeWindow(); widget;
+       widget = widget->parentWidget()) {
+    if (widget == this) {
+      return true;
+    }
   }
+  return false;
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
@@ -451,9 +469,16 @@ void MainWindow::toggleCommandPalette(TerminalWidget* source) {
   m_commandPalette = new CommandPalette(
       source->config(), source,
       findChildren<TerminalWidget*>(Qt::FindChildrenRecursively), this);
-  m_commandPalette->show();
+#ifdef QHOSTTY_HAS_LAYER_SHELL
+  if (isQuickTerminal() &&
+      QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
+    // A regular toplevel can be stacked below the layer-shell terminal.
+    m_commandPalette->setWindowFlags(Qt::Popup);
+  }
+#endif
   const QPoint center = mapToGlobal(rect().center());
   m_commandPalette->move(center - m_commandPalette->rect().center());
+  m_commandPalette->show();
   m_commandPalette->raise();
   m_commandPalette->activateWindow();
 }
