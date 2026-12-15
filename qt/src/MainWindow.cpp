@@ -179,11 +179,7 @@ std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
       }
       return false;
     case GHOSTTY_ACTION_TOGGLE_SPLIT_ZOOM:
-      if (tab != nullptr) {
-        tab->toggleZoom();
-        return true;
-      }
-      return false;
+      return tab != nullptr && tab->toggleZoom();
     case GHOSTTY_ACTION_MOVE_TAB: {
       const int from = targetIndex;
       const int count = m_tabBar->count();

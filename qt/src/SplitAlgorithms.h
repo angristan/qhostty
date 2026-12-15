@@ -1,13 +1,13 @@
 #pragma once
 
 #include <QList>
-#include <QPoint>
+#include <QRect>
 
 #include <ghostty.h>
 
 namespace qhostty {
 
-int directionalNeighbor(const QList<QPoint>& centers,
+int directionalNeighbor(const QList<QRect>& panes,
                         int current,
                         ghostty_action_goto_split_e direction);
 
