@@ -29,7 +29,7 @@ class TerminalTab final : public QWidget {
   bool focusSplit(ghostty_action_goto_split_e direction);
   bool resizeSplit(const ghostty_action_resize_split_s& resize);
   void equalizeSplits();
-  void toggleZoom();
+  bool toggleZoom();
   bool canClose() const;
 
  signals:
@@ -42,7 +42,7 @@ class TerminalTab final : public QWidget {
   void setActive(TerminalWidget* terminal);
   void collapseSplitter(QSplitter* splitter);
   void equalizeSplitter(QSplitter* splitter);
-  void updateZoomVisibility();
+  void updateZoomVisibility(bool zoomed);
 
   GhosttyApp* m_app;
   QBoxLayout* m_layout;

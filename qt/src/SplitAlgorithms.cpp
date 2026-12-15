@@ -2,39 +2,57 @@
 
 #include <algorithm>
 #include <cstdlib>
-#include <limits>
+#include <utility>
 
 namespace qhostty {
 
-int directionalNeighbor(const QList<QPoint>& centers,
+int directionalNeighbor(const QList<QRect>& panes,
                         int current,
                         ghostty_action_goto_split_e direction) {
-  if (current < 0 || current >= centers.size()) {
+  if (current < 0 || current >= panes.size()) {
     return -1;
   }
 
+  const bool horizontal = direction == GHOSTTY_GOTO_SPLIT_LEFT ||
+                          direction == GHOSTTY_GOTO_SPLIT_RIGHT;
+  const QRect& source = panes.at(current);
   int best = -1;
-  qint64 bestScore = std::numeric_limits<qint64>::max();
-  for (int index = 0; index < centers.size(); ++index) {
-    if (index == current) {
-      continue;
-    }
-    const int dx = centers.at(index).x() - centers.at(current).x();
-    const int dy = centers.at(index).y() - centers.at(current).y();
-    const bool eligible = (direction == GHOSTTY_GOTO_SPLIT_LEFT && dx < 0) ||
-                          (direction == GHOSTTY_GOTO_SPLIT_RIGHT && dx > 0) ||
-                          (direction == GHOSTTY_GOTO_SPLIT_UP && dy < 0) ||
-                          (direction == GHOSTTY_GOTO_SPLIT_DOWN && dy > 0);
-    if (!eligible) {
+  std::pair<int, int> bestScore;
+  for (int index = 0; index < panes.size(); ++index) {
+    const QRect& target = panes.at(index);
+    // A neighbor must overlap the source along the shared edge.
+    const bool overlaps =
+        horizontal ? target.bottom() >= source.top() && target.top() <= source.bottom()
+                   : target.right() >= source.left() && target.left() <= source.right();
+    if (!overlaps) {
       continue;
     }
 
-    const bool horizontal = direction == GHOSTTY_GOTO_SPLIT_LEFT ||
-                            direction == GHOSTTY_GOTO_SPLIT_RIGHT;
-    const qint64 primary = horizontal ? std::abs(dx) : std::abs(dy);
-    const qint64 secondary = horizontal ? std::abs(dy) : std::abs(dx);
-    const qint64 score = primary * 100000 + secondary;
-    if (score < bestScore) {
+    int gap;
+    switch (direction) {
+      case GHOSTTY_GOTO_SPLIT_LEFT:
+        gap = source.left() - target.right();
+        break;
+      case GHOSTTY_GOTO_SPLIT_RIGHT:
+        gap = target.left() - source.right();
+        break;
+      case GHOSTTY_GOTO_SPLIT_UP:
+        gap = source.top() - target.bottom();
+        break;
+      case GHOSTTY_GOTO_SPLIT_DOWN:
+        gap = target.top() - source.bottom();
+        break;
+      default:
+        return -1;
+    }
+    if (gap <= 0) {
+      continue;
+    }
+
+    const QPoint offset = target.center() - source.center();
+    const int distance = std::abs(horizontal ? offset.y() : offset.x());
+    const auto score = std::pair{gap, distance};
+    if (best < 0 || score < bestScore) {
       bestScore = score;
       best = index;
     }

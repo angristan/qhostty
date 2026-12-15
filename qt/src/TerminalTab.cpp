@@ -126,6 +126,9 @@ bool TerminalTab::closeSurface(TerminalWidget* surface) {
     return true;
   }
 
+  // Reparenting during collapse can move Qt focus before we're done.
+  auto* active = m_active;
+  const bool hadFocus = active != nullptr && active->hasFocus();
   auto* splitter = qobject_cast<QSplitter*>(surface->parentWidget());
   surface->setParent(nullptr);
   surface->deleteLater();
@@ -134,8 +137,11 @@ bool TerminalTab::closeSurface(TerminalWidget* surface) {
   }
 
   const QList<TerminalWidget*> remaining = terminals();
-  setActive(remaining.isEmpty() ? nullptr : remaining.constFirst());
-  if (m_active != nullptr) {
+  if (remaining.size() == 1) {
+    m_zoomed = false;
+  }
+  setActive(remaining.contains(active) ? active : remaining.constFirst());
+  if (hadFocus || active == surface) {
     m_active->setFocus(Qt::OtherFocusReason);
   }
   return true;
@@ -157,14 +163,24 @@ bool TerminalTab::focusSplit(ghostty_action_goto_split_e direction) {
     return true;
   }
 
-  QList<QPoint> centers;
-  centers.reserve(all.size());
+  // Measure the split layout, not the expanded zoomed pane.
+  if (m_zoomed) {
+    updateZoomVisibility(false);
+    for (auto* splitter : findChildren<QSplitter*>()) {
+      splitter->refresh();
+    }
+  }
+  QList<QRect> panes;
+  panes.reserve(all.size());
   for (TerminalWidget* terminal : all) {
-    centers.append(terminal->mapTo(this, terminal->rect().center()));
+    panes.append(QRect(terminal->mapTo(this, QPoint()), terminal->size()));
   }
   const int next = qhostty::directionalNeighbor(
-      centers, static_cast<int>(currentIndex), direction);
+      panes, static_cast<int>(currentIndex), direction);
   if (next < 0) {
+    if (m_zoomed) {
+      updateZoomVisibility(true);
+    }
     return false;
   }
   setActive(all.at(next));
@@ -210,13 +226,14 @@ void TerminalTab::equalizeSplits() {
   }
 }
 
-void TerminalTab::toggleZoom() {
-  if (m_active == nullptr) {
-    return;
+bool TerminalTab::toggleZoom() {
+  if (m_active == nullptr || terminals().size() < 2) {
+    return false;
   }
 
   m_zoomed = !m_zoomed;
-  updateZoomVisibility();
+  updateZoomVisibility(m_zoomed);
+  return true;
 }
 
 bool TerminalTab::canClose() const {
@@ -255,7 +272,7 @@ void TerminalTab::setActive(TerminalWidget* terminal) {
     return;
   }
   m_active = terminal;
-  updateZoomVisibility();
+  updateZoomVisibility(m_zoomed);
   emit titleChanged(title());
 }
 
@@ -285,8 +302,11 @@ void TerminalTab::equalizeSplitter(QSplitter* splitter) {
   }
 }
 
-void TerminalTab::updateZoomVisibility() {
+void TerminalTab::updateZoomVisibility(bool zoomed) {
+  for (auto* splitter : findChildren<QSplitter*>()) {
+    splitter->setVisible(!zoomed || splitter->isAncestorOf(m_active));
+  }
   for (TerminalWidget* terminal : terminals()) {
-    terminal->setVisible(!m_zoomed || terminal == m_active);
+    terminal->setVisible(!zoomed || terminal == m_active);
   }
 }

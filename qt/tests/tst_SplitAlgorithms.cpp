@@ -13,20 +13,21 @@ class SplitAlgorithmsTest final : public QObject {
 };
 
 void SplitAlgorithmsTest::choosesNearestDirectionalPane() {
-  const QList<QPoint> centers{{0, 0}, {100, 10}, {200, 0}, {100, 100}};
-  QCOMPARE(qhostty::directionalNeighbor(centers, 0, GHOSTTY_GOTO_SPLIT_RIGHT),
+  const QList<QRect> panes{{0, 0, 99, 199}, {100, 0, 99, 99},
+                           {200, 0, 99, 199}, {100, 100, 99, 99}};
+  QCOMPARE(qhostty::directionalNeighbor(panes, 0, GHOSTTY_GOTO_SPLIT_RIGHT),
            1);
-  QCOMPARE(qhostty::directionalNeighbor(centers, 1, GHOSTTY_GOTO_SPLIT_DOWN),
+  QCOMPARE(qhostty::directionalNeighbor(panes, 1, GHOSTTY_GOTO_SPLIT_DOWN),
            3);
-  QCOMPARE(qhostty::directionalNeighbor(centers, 2, GHOSTTY_GOTO_SPLIT_LEFT),
+  QCOMPARE(qhostty::directionalNeighbor(panes, 2, GHOSTTY_GOTO_SPLIT_LEFT),
            1);
 }
 
 void SplitAlgorithmsTest::rejectsMissingDirection() {
-  const QList<QPoint> centers{{0, 0}, {100, 0}};
-  QCOMPARE(qhostty::directionalNeighbor(centers, 0, GHOSTTY_GOTO_SPLIT_LEFT),
+  const QList<QRect> panes{{0, 0, 99, 99}, {100, 0, 99, 99}};
+  QCOMPARE(qhostty::directionalNeighbor(panes, 0, GHOSTTY_GOTO_SPLIT_LEFT),
            -1);
-  QCOMPARE(qhostty::directionalNeighbor(centers, -1, GHOSTTY_GOTO_SPLIT_RIGHT),
+  QCOMPARE(qhostty::directionalNeighbor(panes, -1, GHOSTTY_GOTO_SPLIT_RIGHT),
            -1);
 }
 

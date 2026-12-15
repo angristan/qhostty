@@ -79,6 +79,9 @@ class WindowActionsTest final : public QObject {
  private slots:
   void routesTabAndSplitActions();
   void halvesOnlyTheSplitPane();
+  void keepsFocusWhenBackgroundPaneCloses();
+  void navigatesWithinSplitColumn();
+  void zoomRequiresMultiplePanes();
   void routesTerminalStateActions();
   void calculatesQuickTerminalGeometry();
   void enumeratesGlobalBindings();
@@ -110,6 +113,75 @@ void WindowActionsTest::halvesOnlyTheSplitPane() {
   tab.equalizeSplits();
   QTRY_VERIFY(qAbs(left->width() - middle->width()) <= 1);
   QTRY_VERIFY(qAbs(left->width() - right->width()) <= 1);
+}
+
+void WindowActionsTest::keepsFocusWhenBackgroundPaneCloses() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  TerminalTab tab(&ghostty);
+  tab.show();
+  auto* left = tab.activeTerminal();
+  auto* middle = tab.newSplit(left, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  auto* right = tab.newSplit(middle, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  QVERIFY(tab.present(left));
+  QTRY_VERIFY(left->hasFocus());
+  QVERIFY(tab.closeSurface(middle));
+  QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+  QCOMPARE(tab.activeTerminal(), left);
+  QVERIFY(left->hasFocus());
+  QVERIFY(tab.toggleZoom());
+  QVERIFY(tab.closeSurface(right));
+  QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+  QCOMPARE(tab.activeTerminal(), left);
+  QTRY_VERIFY(left->isVisible() && left->hasFocus());
+  auto* next = tab.newSplit(left, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  QTRY_VERIFY(left->isVisible() && next->isVisible());
+}
+
+void WindowActionsTest::navigatesWithinSplitColumn() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  TerminalTab tab(&ghostty);
+  tab.resize(1000, 600);
+  tab.show();
+  auto* left = tab.activeTerminal();
+  auto* top = tab.newSplit(left, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  auto* bottom = tab.newSplit(top, GHOSTTY_SPLIT_DIRECTION_DOWN);
+  QTRY_VERIFY(bottom->isVisible() && bottom->y() > 0);
+  QVERIFY(tab.focusSplit(GHOSTTY_GOTO_SPLIT_UP));
+  QCOMPARE(tab.activeTerminal(), top);
+  QVERIFY(tab.focusSplit(GHOSTTY_GOTO_SPLIT_DOWN));
+  QCOMPARE(tab.activeTerminal(), bottom);
+  QVERIFY(tab.focusSplit(GHOSTTY_GOTO_SPLIT_LEFT));
+  QCOMPARE(tab.activeTerminal(), left);
+  QVERIFY(!tab.focusSplit(GHOSTTY_GOTO_SPLIT_UP));
+  QVERIFY(tab.toggleZoom());
+  QTRY_VERIFY(left->width() == tab.width());
+  QVERIFY(!tab.focusSplit(GHOSTTY_GOTO_SPLIT_LEFT));
+  QVERIFY(top->isHidden() && bottom->isHidden());
+  QVERIFY(tab.focusSplit(GHOSTTY_GOTO_SPLIT_RIGHT));
+  QVERIFY(tab.activeTerminal() != left);
+  QVERIFY(left->isHidden());
+}
+
+void WindowActionsTest::zoomRequiresMultiplePanes() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.show();
+  auto* tab = window.currentTab();
+  auto* left = tab->activeTerminal();
+  ghostty_action_s zoom{};
+  zoom.tag = GHOSTTY_ACTION_TOGGLE_SPLIT_ZOOM;
+  QVERIFY(!window.handleAction(left, zoom).value());
+  auto* right = tab->newSplit(left, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  QTRY_VERIFY(left->isVisible() && right->isVisible());
+  QVERIFY(window.handleAction(right, zoom).value());
+  QVERIFY(left->isHidden());
+  QVERIFY(tab->closeSurface(right));
+  QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+  auto* next = tab->newSplit(left, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  QTRY_VERIFY(left->isVisible() && next->isVisible());
 }
 
 void WindowActionsTest::controlsTabBarVisibility() {
