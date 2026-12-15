@@ -2,8 +2,17 @@
 
 #include <QKeyEvent>
 #include <QString>
+#include <xkbcommon/xkbcommon.h>
 
-uint32_t ghosttyUnshiftedCodepoint(const QKeyEvent& event) {
+uint32_t ghosttyUnshiftedCodepoint(const QKeyEvent& event, xkb_state* state) {
+  // The state tracks the active layout group but no modifiers or locks.
+  if (state && event.nativeScanCode()) {
+    const auto base = xkb_state_key_get_utf32(state, event.nativeScanCode());
+    if (base >= 0x20 && base != 0x7f) {
+      return base;
+    }
+  }
+
   const int qtKey = event.key();
   if (qtKey >= Qt::Key_A && qtKey <= Qt::Key_Z) {
     return static_cast<uint32_t>('a' + qtKey - Qt::Key_A);

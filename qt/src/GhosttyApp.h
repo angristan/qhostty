@@ -1,5 +1,7 @@
 #pragma once
 
+#include "KeyboardLayout.h"
+
 #include <QList>
 #include <QObject>
 #include <QPointer>
@@ -27,6 +29,9 @@ class GhosttyApp final : public QObject {
   bool reloadConfig(TerminalWidget* widget, bool soft = false);
 
   [[nodiscard]] ghostty_app_t handle() const { return m_app; }
+  [[nodiscard]] KeyboardLayout& keyboardLayout() {
+    return m_keyboardLayout;
+  }
   [[nodiscard]] ghostty_config_t config() const { return m_config; }
 
   MainWindow* createWindow(
@@ -69,6 +74,7 @@ class GhosttyApp final : public QObject {
 
   static TerminalWidget* widgetForTarget(ghostty_target_s target);
 
+  KeyboardLayout m_keyboardLayout;
   ghostty_config_t m_config = nullptr;
   ghostty_app_t m_app = nullptr;
   GlobalShortcuts* m_globalShortcuts = nullptr;

@@ -42,7 +42,7 @@ The optional KDE Frameworks packages cover only what Qt has no portable API for:
 
 ## Build
 
-Requirements: Zig 0.17, CMake 3.25 or newer, Ninja, Qt 6.5 or newer with Core, DBus, Gui, Network, Widgets, OpenGL, and OpenGLWidgets, Fontconfig, a C++20 compiler, and OpenGL 4.3 with EGL.
+Requirements: Zig 0.17, CMake 3.25 or newer, Ninja, Qt 6.5 or newer with Core, DBus, Gui, Network, Widgets, OpenGL, and OpenGLWidgets, Fontconfig, pkg-config, libxkbcommon (including X11), wayland-client, X11 protocol headers, a C++20 compiler, and OpenGL 4.3 with EGL.
 
 LayerShellQt, KF6WindowSystem, and KF6GlobalAccel are optional at build time. They enable exact Plasma quick-terminal placement, KWin effects, and KDE global shortcuts.
 
