@@ -142,6 +142,7 @@ void WindowActionsTest::movingBackgroundTabPreservesFocus() {
   window.addTab();
   auto* selected = window.currentTab();
   window.show();
+  window.activateWindow();
   QTRY_VERIFY(selected->activeTerminal()->hasFocus());
 
   ghostty_action_s action{};
@@ -226,6 +227,7 @@ void WindowActionsTest::keepsFocusWhenBackgroundPaneCloses() {
   QVERIFY(ghostty.initialize());
   TerminalTab tab(&ghostty);
   tab.show();
+  tab.activateWindow();
   auto* left = tab.activeTerminal();
   auto* middle = tab.newSplit(left, GHOSTTY_SPLIT_DIRECTION_RIGHT);
   auto* right = tab.newSplit(middle, GHOSTTY_SPLIT_DIRECTION_RIGHT);
@@ -339,6 +341,7 @@ void WindowActionsTest::keepsTabAsTerminalInput() {
   QVERIFY(ghostty.initialize());
   MainWindow window(&ghostty);
   window.show();
+  window.activateWindow();
   TerminalWidget* terminal = window.currentTab()->activeTerminal();
   QVERIFY(terminal != nullptr);
   terminal->setFocus();

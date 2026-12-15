@@ -40,7 +40,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             appstream cmake desktop-file-utils libfontconfig-dev libfreetype-dev \
-            libegl-dev libegl-mesa0 libgl1-mesa-dri libgl-dev libharfbuzz-dev libxkbcommon-dev ninja-build
+            libegl-dev libegl-mesa0 libgl1-mesa-dri libgl-dev libharfbuzz-dev libxkbcommon-dev ninja-build \
+            libopengl-dev libxcb-cursor0 xauth xvfb
 
       - name: Configure
         run: cmake -S qt -B build/qt -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
@@ -49,7 +50,7 @@ jobs:
         run: cmake --build build/qt --parallel 2
 
       - name: Test
-        run: ctest --test-dir build/qt --output-on-failure
+        run: xvfb-run -a ctest --test-dir build/qt --output-on-failure
 
       - name: Check runtime linkage
         run: |

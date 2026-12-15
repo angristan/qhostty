@@ -496,11 +496,26 @@ typedef struct {
   void* uiview;
 } ghostty_platform_ios_s;
 
-// Premultiplied RGBA8, valid until the next frame request or surface destruction.
+typedef enum {
+  GHOSTTY_FRAME_NONE,
+  GHOSTTY_FRAME_DMABUF,
+  GHOSTTY_FRAME_MEMORY,
+} ghostty_frame_kind_e;
+
+// Borrowed until the next successful frame request or surface destruction.
+// Memory frames are tightly packed premultiplied RGBA8. Never close the fds.
 typedef struct {
-  const uint8_t* pixels;
+  ghostty_frame_kind_e kind;
   uint32_t width;
   uint32_t height;
+  bool premultiplied;
+  const uint8_t* pixels;
+  uint32_t fourcc;
+  uint64_t modifier;
+  uint32_t plane_count;
+  int fds[4];
+  int offsets[4];
+  int strides[4];
 } ghostty_frame_s;
 
 typedef union {
@@ -1208,6 +1223,7 @@ GHOSTTY_API bool ghostty_surface_process_exited(ghostty_surface_t);
 GHOSTTY_API void ghostty_surface_refresh(ghostty_surface_t);
 GHOSTTY_API void ghostty_surface_draw(ghostty_surface_t);
 GHOSTTY_API bool ghostty_surface_frame(ghostty_surface_t, ghostty_frame_s*);
+GHOSTTY_API void ghostty_surface_use_memory_frames(ghostty_surface_t);
 GHOSTTY_API void ghostty_surface_set_content_scale(ghostty_surface_t, double, double);
 GHOSTTY_API void ghostty_surface_set_focus(ghostty_surface_t, bool);
 GHOSTTY_API void ghostty_surface_set_occlusion(ghostty_surface_t, bool);

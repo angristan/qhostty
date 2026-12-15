@@ -634,10 +634,6 @@ pub const Surface = struct {
             self,
         );
         errdefer self.core_surface.deinit();
-        if (self.platform == .opengl) {
-            // Qt consumes memory frames, not DMA-BUFs.
-            self.core_surface.renderer.setPresentationHealth(.unhealthy);
-        }
 
         // If our options requested a specific font-size, set that.
         if (opts.font_size != 0) {
@@ -2076,25 +2072,61 @@ pub const CAPI = struct {
         surface.draw();
     }
 
-    const Frame = extern struct {
-        pixels: [*]const u8,
-        width: u32,
-        height: u32,
+    pub const Frame = extern struct {
+        pub const Kind = enum(c_int) { none = 0, dmabuf = 1, memory = 2 };
+
+        kind: Kind = .none,
+        width: u32 = 0,
+        height: u32 = 0,
+        premultiplied: bool = false,
+
+        /// `memory`: tightly packed RGBA8 rows, `width * 4` bytes each.
+        pixels: ?[*]const u8 = null,
+
+        /// `dmabuf`: the format and its planes. The fds stay owned by the
+        /// frame and are closed when the next frame replaces it.
+        fourcc: u32 = 0,
+        modifier: u64 = 0,
+        plane_count: u32 = 0,
+        fds: [4]c_int = @splat(-1),
+        offsets: [4]c_int = @splat(0),
+        strides: [4]c_int = @splat(0),
     };
 
     export fn ghostty_surface_frame(surface: *Surface, out: *Frame) bool {
         if (comptime renderer.Renderer.ExportedFrame == void) return false;
-        if (surface.core_surface.renderer.takeFrame()) |frame| {
-            if (frame == .memory) {
-                if (surface.frame) |old| old.deinit();
-                surface.frame = frame;
-            } else {
-                frame.deinit();
-            }
+        const frame = surface.core_surface.renderer.takeFrame() orelse return false;
+        if (surface.frame) |old| old.deinit();
+        surface.frame = frame;
+        out.* = .{};
+        switch (frame) {
+            .dmabuf => |v| {
+                out.kind = .dmabuf;
+                out.width = v.width;
+                out.height = v.height;
+                out.fourcc = v.fourcc;
+                out.modifier = v.modifier;
+                out.premultiplied = v.premultiplied;
+                out.plane_count = v.planes.count;
+                for (0..v.planes.count) |i| {
+                    out.fds[i] = v.planes.fds[i];
+                    out.offsets[i] = v.planes.offsets[i];
+                    out.strides[i] = v.planes.strides[i];
+                }
+            },
+            .memory => |v| {
+                out.kind = .memory;
+                out.width = v.width;
+                out.height = v.height;
+                out.premultiplied = true;
+                out.pixels = v.pixels.ptr;
+            },
         }
-        const pixels = (surface.frame orelse return false).memory;
-        out.* = .{ .pixels = pixels.pixels.ptr, .width = pixels.width, .height = pixels.height };
         return true;
+    }
+
+    export fn ghostty_surface_use_memory_frames(surface: *Surface) void {
+        surface.core_surface.reportPresentationHealth(.unhealthy);
     }
 
     /// Update the size of a surface. This will trigger resize notifications

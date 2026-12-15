@@ -1,13 +1,15 @@
 #pragma once
 
 #include <QByteArray>
+#include <QOpenGLTextureBlitter>
+#include <QOpenGLWidget>
 #include <QPoint>
 #include <QPointer>
 #include <QStringList>
-#include <QWidget>
 
 #include <ghostty.h>
 
+#include <memory>
 #include <optional>
 
 class QAction;
@@ -30,7 +32,7 @@ class QWheelEvent;
 class GhosttyApp;
 class InspectorWindow;
 
-class TerminalWidget final : public QWidget {
+class TerminalWidget final : public QOpenGLWidget {
   Q_OBJECT
 
  public:
@@ -75,7 +77,9 @@ class TerminalWidget final : public QWidget {
   void surfaceClosing();
 
  protected:
-  void paintEvent(QPaintEvent* event) override;
+  void initializeGL() override;
+  void paintGL() override;
+  void resizeGL(int width, int height) override;
   void resizeEvent(QResizeEvent* event) override;
 
   void keyPressEvent(QKeyEvent* event) override;
@@ -97,6 +101,10 @@ class TerminalWidget final : public QWidget {
   bool eventFilter(QObject* watched, QEvent* event) override;
 
  private:
+  void cleanupContext();
+  void presentFrame();
+  bool importDmabuf(const ghostty_frame_s& frame);
+  void uploadPixels(const ghostty_frame_s& frame);
   void createSurface();
   void destroySurface();
   void syncSurfaceMetrics();
@@ -124,6 +132,12 @@ class TerminalWidget final : public QWidget {
   ghostty_surface_t m_surface = nullptr;
   ghostty_config_t m_appliedConfig = nullptr;
   ghostty_surface_config_s m_config{};
+  // The latest frame from the renderer, held as a texture in our context.
+  std::unique_ptr<QOpenGLTextureBlitter> m_blitter;
+  uint32_t m_frameTexture = 0;
+  QSize m_frameSize;
+  bool m_memoryTexture = false;
+  bool m_dmabufUnusable = false;
   bool m_composing = false;
   bool m_suppressLeftMouseRelease = false;
   bool m_focusFollowsMouse = false;
