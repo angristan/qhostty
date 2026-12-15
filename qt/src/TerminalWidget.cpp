@@ -23,14 +23,14 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QMouseEvent>
-#include <QOpenGLContext>
-#include <QOpenGLFunctions>
+#include <QPainter>
 #include <QPalette>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QSaveFile>
 #include <QScrollBar>
+#include <QSet>
 #include <QShowEvent>
 #include <QSignalBlocker>
 #include <QTimer>
@@ -43,16 +43,16 @@
 #include <cstring>
 #include <limits>
 #include <string>
+#include <vector>
 
 TerminalWidget::TerminalWidget(GhosttyApp* app,
                                QWidget* parent,
                                const ghostty_surface_config_s* baseConfig)
-    : QOpenGLWidget(parent), m_app(app) {
+    : QWidget(parent), m_app(app) {
   setObjectName(QStringLiteral("qhostty-terminal"));
   setFocusPolicy(Qt::StrongFocus);
   setMouseTracking(true);
   setAttribute(Qt::WA_InputMethodEnabled, true);
-  setUpdateBehavior(QOpenGLWidget::NoPartialUpdate);
 
   m_config = baseConfig != nullptr ? *baseConfig : ghostty_surface_config_new();
   m_appliedConfig = ghostty_config_clone(m_app->config());
@@ -221,10 +221,6 @@ void TerminalWidget::setupContextMenu() {
 }
 
 TerminalWidget::~TerminalWidget() {
-  if (context() != nullptr) {
-    disconnect(context(), &QOpenGLContext::aboutToBeDestroyed, this,
-               &TerminalWidget::cleanupContext);
-  }
   emit surfaceClosing();
   destroySurface();
   if (m_appliedConfig != nullptr) {
@@ -257,51 +253,89 @@ void TerminalWidget::freeInheritedConfig(
   }
 }
 
-bool TerminalWidget::readClipboard(ghostty_clipboard_e location, void* state) {
-  if (m_surface == nullptr) {
-    return false;
-  }
-
+ghostty_clipboard_read_result_e TerminalWidget::readClipboard(
+    ghostty_clipboard_e location, void* state, const char* const* mimes,
+    size_t count, bool list) {
   QClipboard* clipboard = QGuiApplication::clipboard();
-  if (location == GHOSTTY_CLIPBOARD_SELECTION &&
-      !clipboard->supportsSelection()) {
-    return false;
+  const bool selection = location != GHOSTTY_CLIPBOARD_STANDARD;
+  if (m_surface == nullptr || (selection && !clipboard->supportsSelection())) {
+    return GHOSTTY_CLIPBOARD_READ_UNSUPPORTED;
   }
-  const QClipboard::Mode mode = location == GHOSTTY_CLIPBOARD_SELECTION
-                                    ? QClipboard::Selection
-                                    : QClipboard::Clipboard;
-  const QMimeData* mime = clipboard->mimeData(mode);
-  if (mime == nullptr || !mime->hasText()) {
-    return false;
+  const QMimeData* mime = clipboard->mimeData(
+      selection ? QClipboard::Selection : QClipboard::Clipboard);
+  if (mime == nullptr) {
+    return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE;
   }
 
-  const QByteArray text = mime->text().toUtf8();
-  ghostty_surface_complete_clipboard_request(m_surface, text.constData(), state,
-                                             false);
-  return true;
+  std::vector<QByteArray> data;
+  std::vector<ghostty_clipboard_content_s> contents;
+  QSet<QString> seen;
+  data.reserve(count);
+  for (size_t i = 0; i < count; ++i) {
+    const QString type = QString::fromUtf8(mimes[i]);
+    if (seen.contains(type) || !mime->hasFormat(type)) {
+      continue;
+    }
+    seen.insert(type);
+    data.push_back(type == QStringLiteral("text/plain") ? mime->text().toUtf8()
+                                                       : mime->data(type));
+    contents.push_back({mimes[i], data.back().constData(),
+                        static_cast<size_t>(data.back().size())});
+  }
+  if (contents.empty() && !list) {
+    return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE;
+  }
+
+  std::vector<QByteArray> formats;
+  std::vector<const char*> available;
+  if (list) {
+    for (const QString& type : mime->formats()) {
+      formats.push_back(type.toUtf8());
+    }
+    for (const auto& type : formats) {
+      available.push_back(type.constData());
+    }
+  }
+  const ghostty_clipboard_complete_s result{
+      contents.data(), contents.size(), available.data(), available.size(),
+      false, false};
+  ghostty_surface_complete_clipboard_request(m_surface, &result, state);
+  return GHOSTTY_CLIPBOARD_READ_STARTED;
 }
 
-void TerminalWidget::confirmReadClipboard(const char* contents,
-                                          void* state,
-                                          ghostty_clipboard_request_e request) {
+void TerminalWidget::confirmReadClipboard(
+    const ghostty_clipboard_confirm_s* contents, void* state,
+    ghostty_clipboard_request_e request) {
   if (m_surface == nullptr) {
     return;
   }
-
-  const QString operation =
-      request == GHOSTTY_CLIPBOARD_REQUEST_PASTE
-          ? tr("Paste clipboard contents into the terminal?")
-          : tr("Allow the terminal to read the clipboard?");
-  const QString preview = QString::fromUtf8(contents).left(500);
-  const auto answer = QMessageBox::question(
-      this, tr("Clipboard confirmation"),
-      operation + QStringLiteral("\n\n") + preview,
-      QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-
-  const QByteArray data =
-      answer == QMessageBox::Yes ? QByteArray(contents) : QByteArray();
-  ghostty_surface_complete_clipboard_request(m_surface, data.constData(), state,
-                                             true);
+  QString operation = tr("Allow the terminal to read the clipboard?");
+  if (request == GHOSTTY_CLIPBOARD_REQUEST_PASTE) {
+    operation = tr("Paste clipboard contents into the terminal?");
+  } else if (request == GHOSTTY_CLIPBOARD_REQUEST_KITTY_WRITE ||
+             request == GHOSTTY_CLIPBOARD_REQUEST_OSC_52_WRITE) {
+    operation = tr("Allow the terminal to write to the clipboard?");
+  }
+  for (size_t i = 0; i < contents->contents_len; ++i) {
+    const auto& item = contents->contents[i];
+    if (std::strcmp(item.mime, "text/plain") == 0) {
+      operation += QStringLiteral("\n\n") +
+                   QString::fromUtf8(item.data, item.len).left(500);
+      break;
+    }
+  }
+  QMessageBox prompt(QMessageBox::Question, tr("Clipboard confirmation"),
+                     operation, QMessageBox::Yes | QMessageBox::No, this);
+  prompt.setTextFormat(Qt::PlainText);
+  prompt.setDefaultButton(QMessageBox::No);
+  if (prompt.exec() != QMessageBox::Yes) {
+    ghostty_surface_deny_clipboard_request(m_surface, state);
+    return;
+  }
+  const ghostty_clipboard_complete_s result{
+      contents->contents, contents->contents_len, contents->available,
+      contents->available_len, true, false};
+  ghostty_surface_complete_clipboard_request(m_surface, &result, state);
 }
 
 void TerminalWidget::writeClipboard(ghostty_clipboard_e location,
@@ -316,7 +350,7 @@ void TerminalWidget::writeClipboard(ghostty_clipboard_e location,
   for (size_t index = 0; index < count; ++index) {
     if (contents[index].mime != nullptr && contents[index].data != nullptr &&
         std::strcmp(contents[index].mime, "text/plain") == 0) {
-      plainText = QString::fromUtf8(contents[index].data);
+      plainText = QString::fromUtf8(contents[index].data, contents[index].len);
       break;
     }
   }
@@ -333,7 +367,7 @@ void TerminalWidget::writeClipboard(ghostty_clipboard_e location,
   }
 
   QClipboard* clipboard = QGuiApplication::clipboard();
-  if (location == GHOSTTY_CLIPBOARD_SELECTION &&
+  if (location != GHOSTTY_CLIPBOARD_STANDARD &&
       !clipboard->supportsSelection()) {
     return;
   }
@@ -345,7 +379,7 @@ void TerminalWidget::writeClipboard(ghostty_clipboard_e location,
     }
 
     const QByteArray type(contents[index].mime);
-    const QByteArray data(contents[index].data);
+    const QByteArray data(contents[index].data, contents[index].len);
     if (type == "text/plain") {
       mime->setText(QString::fromUtf8(data));
     } else if (type == "text/html") {
@@ -355,7 +389,7 @@ void TerminalWidget::writeClipboard(ghostty_clipboard_e location,
     }
   }
 
-  const QClipboard::Mode mode = location == GHOSTTY_CLIPBOARD_SELECTION
+  const QClipboard::Mode mode = location != GHOSTTY_CLIPBOARD_STANDARD
                                     ? QClipboard::Selection
                                     : QClipboard::Clipboard;
   clipboard->setMimeData(mime, mode);
@@ -641,36 +675,23 @@ std::optional<bool> TerminalWidget::handleAction(
   }
 }
 
-void TerminalWidget::initializeGL() {
-  connect(context(), &QOpenGLContext::aboutToBeDestroyed, this,
-          &TerminalWidget::cleanupContext, Qt::DirectConnection);
-
-  if (m_surface == nullptr) {
-    createSurface();
-  } else if (!m_contextRealized) {
-    m_contextRealized = ghostty_surface_opengl_realize(m_surface);
-  }
-
-  syncSurfaceMetrics();
-}
-
-void TerminalWidget::paintGL() {
-  if (m_surface == nullptr || !m_contextRealized) {
+void TerminalWidget::paintEvent(QPaintEvent*) {
+  ghostty_frame_s frame{};
+  if (m_surface == nullptr || !ghostty_surface_frame(m_surface, &frame)) {
     return;
   }
-
-  const qreal scale = devicePixelRatioF();
-  context()->functions()->glViewport(
-      0, 0, qRound(contentsRect().width() * scale), qRound(height() * scale));
-  ghostty_surface_draw(m_surface);
-}
-
-void TerminalWidget::resizeGL(int, int) {
-  syncSurfaceMetrics();
+  const QImage image(frame.pixels, frame.width, frame.height,
+                     QImage::Format_RGBA8888_Premultiplied);
+  QPainter painter(this);
+  // OpenGL exports bottom-up rows. Flip during presentation, not by copying.
+  painter.translate(0, height());
+  painter.scale(1, -1);
+  painter.drawImage(contentsRect(), image);
 }
 
 void TerminalWidget::resizeEvent(QResizeEvent* event) {
-  QOpenGLWidget::resizeEvent(event);
+  QWidget::resizeEvent(event);
+  syncSurfaceMetrics();
   layoutOverlays();
 }
 
@@ -683,7 +704,7 @@ void TerminalWidget::keyPressEvent(QKeyEvent* event) {
     event->accept();
     return;
   }
-  QOpenGLWidget::keyPressEvent(event);
+  QWidget::keyPressEvent(event);
 }
 
 void TerminalWidget::keyReleaseEvent(QKeyEvent* event) {
@@ -694,7 +715,7 @@ void TerminalWidget::keyReleaseEvent(QKeyEvent* event) {
   if (sendKey(event, GHOSTTY_ACTION_RELEASE)) {
     event->accept();
   } else {
-    QOpenGLWidget::keyReleaseEvent(event);
+    QWidget::keyReleaseEvent(event);
   }
 }
 
@@ -727,7 +748,7 @@ QVariant TerminalWidget::inputMethodQuery(Qt::InputMethodQuery query) const {
     return QRectF(x / scale, y / scale, width / scale, height / scale);
   }
 
-  return QOpenGLWidget::inputMethodQuery(query);
+  return QWidget::inputMethodQuery(query);
 }
 
 void TerminalWidget::mouseMoveEvent(QMouseEvent* event) {
@@ -804,18 +825,18 @@ void TerminalWidget::leaveEvent(QEvent* event) {
     ghostty_surface_mouse_pos(m_surface, -1, -1,
                               modifiers(QGuiApplication::keyboardModifiers()));
   }
-  QOpenGLWidget::leaveEvent(event);
+  QWidget::leaveEvent(event);
 }
 
 void TerminalWidget::focusInEvent(QFocusEvent* event) {
   scheduleSurfaceFocus(true);
   emit focused();
-  QOpenGLWidget::focusInEvent(event);
+  QWidget::focusInEvent(event);
 }
 
 void TerminalWidget::focusOutEvent(QFocusEvent* event) {
   scheduleSurfaceFocus(false);
-  QOpenGLWidget::focusOutEvent(event);
+  QWidget::focusOutEvent(event);
 }
 
 bool TerminalWidget::focusNextPrevChild(bool) {
@@ -824,24 +845,28 @@ bool TerminalWidget::focusNextPrevChild(bool) {
 }
 
 void TerminalWidget::showEvent(QShowEvent* event) {
+  if (m_surface == nullptr) {
+    createSurface();
+    syncSurfaceMetrics();
+  }
   if (m_surface != nullptr) {
     ghostty_surface_set_occlusion(m_surface, true);
   }
-  QOpenGLWidget::showEvent(event);
+  QWidget::showEvent(event);
 }
 
 void TerminalWidget::hideEvent(QHideEvent* event) {
   if (m_surface != nullptr) {
     ghostty_surface_set_occlusion(m_surface, false);
   }
-  QOpenGLWidget::hideEvent(event);
+  QWidget::hideEvent(event);
 }
 
 bool TerminalWidget::event(QEvent* event) {
   if (event->type() == QEvent::DevicePixelRatioChange && m_surface != nullptr) {
     syncSurfaceMetrics();
   }
-  return QOpenGLWidget::event(event);
+  return QWidget::event(event);
 }
 
 bool TerminalWidget::eventFilter(QObject* watched, QEvent* event) {
@@ -858,35 +883,12 @@ bool TerminalWidget::eventFilter(QObject* watched, QEvent* event) {
       return true;
     }
   }
-  return QOpenGLWidget::eventFilter(watched, event);
+  return QWidget::eventFilter(watched, event);
 }
 
-void TerminalWidget::cleanupContext() {
-  if (m_surface == nullptr || !m_contextRealized || context() == nullptr) {
-    return;
-  }
-
-  makeCurrent();
-  ghostty_surface_opengl_unrealize(m_surface);
-  m_contextRealized = false;
-  doneCurrent();
-}
-
-ghostty_opengl_proc_t TerminalWidget::getProcAddress(const char* name) {
-  QOpenGLContext* current = QOpenGLContext::currentContext();
-  return current == nullptr ? nullptr : current->getProcAddress(name);
-}
-
-uint32_t TerminalWidget::getFramebuffer(void* userdata) {
-  auto* widget = static_cast<TerminalWidget*>(userdata);
-  return widget == nullptr ? 0 : widget->defaultFramebufferObject();
-}
 
 void TerminalWidget::createSurface() {
   m_config.platform_tag = GHOSTTY_PLATFORM_OPENGL;
-  m_config.platform.opengl.userdata = this;
-  m_config.platform.opengl.get_proc_address = &TerminalWidget::getProcAddress;
-  m_config.platform.opengl.get_framebuffer = &TerminalWidget::getFramebuffer;
   m_config.userdata = this;
   m_config.scale_factor = devicePixelRatioF();
   m_config.working_directory = m_workingDirectoryUtf8.isEmpty()
@@ -898,7 +900,6 @@ void TerminalWidget::createSurface() {
       m_initialInputUtf8.isEmpty() ? nullptr : m_initialInputUtf8.constData();
 
   m_surface = ghostty_surface_new(m_app->handle(), &m_config);
-  m_contextRealized = m_surface != nullptr;
   if (m_surface == nullptr) {
     qCritical("Failed to create Ghostty OpenGL surface");
   }
@@ -909,15 +910,8 @@ void TerminalWidget::destroySurface() {
     return;
   }
 
-  if (context() != nullptr && context()->isValid()) {
-    makeCurrent();
-    ghostty_surface_free(m_surface);
-    doneCurrent();
-  } else {
-    ghostty_surface_free(m_surface);
-  }
+  ghostty_surface_free(m_surface);
   m_surface = nullptr;
-  m_contextRealized = false;
 }
 
 void TerminalWidget::syncSurfaceMetrics() {

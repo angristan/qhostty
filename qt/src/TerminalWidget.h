@@ -1,10 +1,10 @@
 #pragma once
 
 #include <QByteArray>
-#include <QOpenGLWidget>
 #include <QPoint>
 #include <QPointer>
 #include <QStringList>
+#include <QWidget>
 
 #include <ghostty.h>
 
@@ -30,7 +30,7 @@ class QWheelEvent;
 class GhosttyApp;
 class InspectorWindow;
 
-class TerminalWidget final : public QOpenGLWidget {
+class TerminalWidget final : public QWidget {
   Q_OBJECT
 
  public:
@@ -50,8 +50,10 @@ class TerminalWidget final : public QOpenGLWidget {
       ghostty_surface_context_e context) const;
   void freeInheritedConfig(ghostty_surface_config_s& config) const;
 
-  bool readClipboard(ghostty_clipboard_e location, void* state);
-  void confirmReadClipboard(const char* contents,
+  ghostty_clipboard_read_result_e readClipboard(
+      ghostty_clipboard_e location, void* state, const char* const* mimes,
+      size_t count, bool list);
+  void confirmReadClipboard(const ghostty_clipboard_confirm_s* contents,
                             void* state,
                             ghostty_clipboard_request_e request);
   void writeClipboard(ghostty_clipboard_e location,
@@ -73,9 +75,7 @@ class TerminalWidget final : public QOpenGLWidget {
   void surfaceClosing();
 
  protected:
-  void initializeGL() override;
-  void paintGL() override;
-  void resizeGL(int width, int height) override;
+  void paintEvent(QPaintEvent* event) override;
   void resizeEvent(QResizeEvent* event) override;
 
   void keyPressEvent(QKeyEvent* event) override;
@@ -96,13 +96,7 @@ class TerminalWidget final : public QOpenGLWidget {
   bool event(QEvent* event) override;
   bool eventFilter(QObject* watched, QEvent* event) override;
 
- private slots:
-  void cleanupContext();
-
  private:
-  static ghostty_opengl_proc_t getProcAddress(const char* name);
-  static uint32_t getFramebuffer(void* userdata);
-
   void createSurface();
   void destroySurface();
   void syncSurfaceMetrics();
@@ -130,7 +124,6 @@ class TerminalWidget final : public QOpenGLWidget {
   ghostty_surface_t m_surface = nullptr;
   ghostty_config_t m_appliedConfig = nullptr;
   ghostty_surface_config_s m_config{};
-  bool m_contextRealized = false;
   bool m_composing = false;
   bool m_suppressLeftMouseRelease = false;
   bool m_focusFollowsMouse = false;
