@@ -166,8 +166,11 @@ bool TerminalTab::focusSplit(ghostty_action_goto_split_e direction) {
   // Measure the split layout, not the expanded zoomed pane.
   if (m_zoomed) {
     updateZoomVisibility(false);
-    for (auto* splitter : findChildren<QSplitter*>()) {
-      splitter->refresh();
+    // Hidden nested splitters can have a maximum size of zero. Restore
+    // their size limits before the parent allocates space to them.
+    const auto splitters = findChildren<QSplitter*>();
+    for (auto it = splitters.crbegin(); it != splitters.crend(); ++it) {
+      (*it)->refresh();
     }
   }
   QList<QRect> panes;
