@@ -4,11 +4,14 @@
 #include "InputCoordinates.h"
 #include "InspectorWindow.h"
 #include "KeyEventTranslation.h"
+#include "MainWindow.h"
 
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
 #include <QDesktopServices>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFocusEvent>
 #include <QFrame>
@@ -28,6 +31,7 @@
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
 #include <QPalette>
+#include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QResizeEvent>
@@ -38,6 +42,7 @@
 #include <QSignalBlocker>
 #include <QTimer>
 #include <QUrl>
+#include <QVBoxLayout>
 #include <QWheelEvent>
 #include <QWindow>
 
@@ -311,6 +316,61 @@ ghostty_clipboard_read_result_e TerminalWidget::readClipboard(
   return GHOSTTY_CLIPBOARD_READ_STARTED;
 }
 
+bool TerminalWidget::confirmClipboard(
+    const QString& operation, const ghostty_clipboard_content_s* contents,
+    size_t count) {
+  QDialog prompt(this);
+  prompt.setWindowTitle(tr("Clipboard confirmation"));
+  auto* layout = new QVBoxLayout(&prompt);
+  layout->addWidget(new QLabel(operation, &prompt));
+  for (size_t i = 0; i < count; ++i) {
+    const auto& item = contents[i];
+    if (!item.mime || !item.data || std::strcmp(item.mime, "text/plain") != 0) {
+      continue;
+    }
+
+    // Bound the text document independently of the size of the transfer.
+    constexpr size_t limit = 64 * 1024;
+    auto* preview = new QPlainTextEdit(&prompt);
+    preview->setReadOnly(true);
+    preview->setPlainText(
+        QString::fromUtf8(item.data, std::min(item.len, limit)));
+    layout->addWidget(preview);
+    if (item.len > limit) {
+      layout->addWidget(new QLabel(
+          tr("Only the first 64 KiB are shown. Yes allows the entire transfer."),
+          &prompt));
+    }
+    break;
+  }
+
+  auto* buttons = new QDialogButtonBox(
+      QDialogButtonBox::Yes | QDialogButtonBox::No, &prompt);
+  // Match QMessageBox's unmodified Yes/No mnemonics.
+  for (auto* button : buttons->buttons()) {
+    const auto mnemonic = button->shortcut();
+    if (!mnemonic.isEmpty()) {
+      button->setShortcut(QKeySequence(mnemonic[0].key()));
+    }
+  }
+  buttons->button(QDialogButtonBox::No)->setDefault(true);
+  buttons->button(QDialogButtonBox::No)->setFocus();
+  connect(buttons, &QDialogButtonBox::accepted, &prompt, &QDialog::accept);
+  connect(buttons, &QDialogButtonBox::rejected, &prompt, &QDialog::reject);
+  layout->addWidget(buttons);
+  prompt.resize(500, prompt.sizeHint().height());
+
+#ifdef QHOSTTY_HAS_LAYER_SHELL
+  auto* main = qobject_cast<MainWindow*>(window());
+  if (main && main->isQuickTerminal() &&
+      QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
+    prompt.setWindowFlags(Qt::Popup);
+    prompt.move(mapToGlobal(rect().center()) - prompt.rect().center());
+  }
+#endif
+  return prompt.exec() == QDialog::Accepted;
+}
+
 void TerminalWidget::confirmReadClipboard(
     const ghostty_clipboard_confirm_s* contents, void* state,
     ghostty_clipboard_request_e request) {
@@ -324,19 +384,7 @@ void TerminalWidget::confirmReadClipboard(
              request == GHOSTTY_CLIPBOARD_REQUEST_OSC_52_WRITE) {
     operation = tr("Allow the terminal to write to the clipboard?");
   }
-  for (size_t i = 0; i < contents->contents_len; ++i) {
-    const auto& item = contents->contents[i];
-    if (std::strcmp(item.mime, "text/plain") == 0) {
-      operation += QStringLiteral("\n\n") +
-                   QString::fromUtf8(item.data, item.len).left(500);
-      break;
-    }
-  }
-  QMessageBox prompt(QMessageBox::Question, tr("Clipboard confirmation"),
-                     operation, QMessageBox::Yes | QMessageBox::No, this);
-  prompt.setTextFormat(Qt::PlainText);
-  prompt.setDefaultButton(QMessageBox::No);
-  if (prompt.exec() != QMessageBox::Yes) {
+  if (!confirmClipboard(operation, contents->contents, contents->contents_len)) {
     ghostty_surface_deny_clipboard_request(m_surface, state);
     return;
   }
@@ -354,24 +402,10 @@ void TerminalWidget::writeClipboard(ghostty_clipboard_e location,
     return;
   }
 
-  QString plainText;
-  for (size_t index = 0; index < count; ++index) {
-    if (contents[index].mime != nullptr && contents[index].data != nullptr &&
-        std::strcmp(contents[index].mime, "text/plain") == 0) {
-      plainText = QString::fromUtf8(contents[index].data, contents[index].len);
-      break;
-    }
-  }
-
-  if (confirm) {
-    const auto answer = QMessageBox::question(
-        this, tr("Clipboard confirmation"),
-        tr("Allow the terminal to write to the clipboard?\n\n%1")
-            .arg(plainText.left(500)),
-        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-    if (answer != QMessageBox::Yes) {
-      return;
-    }
+  if (confirm && !confirmClipboard(
+                     tr("Allow the terminal to write to the clipboard?"),
+                     contents, count)) {
+    return;
   }
 
   QClipboard* clipboard = QGuiApplication::clipboard();
