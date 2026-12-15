@@ -78,6 +78,7 @@ class WindowActionsTest final : public QObject {
 
  private slots:
   void routesTabAndSplitActions();
+  void halvesOnlyTheSplitPane();
   void routesTerminalStateActions();
   void calculatesQuickTerminalGeometry();
   void enumeratesGlobalBindings();
@@ -85,6 +86,31 @@ class WindowActionsTest final : public QObject {
   void keepsTabAsTerminalInput();
   void controlsTabBarVisibility();
 };
+
+void WindowActionsTest::halvesOnlyTheSplitPane() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  TerminalTab tab(&ghostty);
+  tab.resize(1000, 600);
+  tab.show();
+  auto* left = tab.activeTerminal();
+  // The realized source already has a size limit; the new pane does not.
+  left->setMinimumSize(100, 50);
+  auto* right = tab.newSplit(left, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  QTRY_VERIFY(qAbs(left->width() - right->width()) <= 1);
+  const int leftWidth = left->width();
+  auto* middle = tab.newSplit(right, GHOSTTY_SPLIT_DIRECTION_LEFT);
+  QTRY_COMPARE(left->width(), leftWidth);
+  QTRY_VERIFY(qAbs(middle->width() - right->width()) <= 1);
+  middle->setMinimumHeight(50);
+  auto* bottom = tab.newSplit(middle, GHOSTTY_SPLIT_DIRECTION_DOWN);
+  QTRY_VERIFY(qAbs(middle->height() - bottom->height()) <= 1);
+  QCOMPARE(left->width(), leftWidth);
+
+  tab.equalizeSplits();
+  QTRY_VERIFY(qAbs(left->width() - middle->width()) <= 1);
+  QTRY_VERIFY(qAbs(left->width() - right->width()) <= 1);
+}
 
 void WindowActionsTest::controlsTabBarVisibility() {
   GhosttyApp ghostty;
@@ -232,6 +258,12 @@ void WindowActionsTest::routesTerminalStateActions() {
   QVERIFY(scrollbar != nullptr);
   QVERIFY(!scrollbar->isHidden());
   QCOMPARE(scrollbar->value(), 20);
+  QVERIFY(scrollbar->width() > 0);
+  QCOMPARE(terminal->contentsRect().right() + 1, scrollbar->x());
+  action.action.scrollbar = {10, 0, 10};
+  QVERIFY(terminal->handleAction(action).value_or(false));
+  QVERIFY(scrollbar->isHidden());
+  QCOMPARE(terminal->contentsRect(), terminal->rect());
 
   action = {};
   action.tag = GHOSTTY_ACTION_KEY_SEQUENCE;

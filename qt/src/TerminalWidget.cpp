@@ -135,6 +135,8 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
   connect(m_progressTimer, &QTimer::timeout, m_progressBar, &QWidget::hide);
 
   m_scrollBar = new QScrollBar(Qt::Vertical, this);
+  m_scrollBar->setAutoFillBackground(true);
+  updateScrollbarPalette();
   m_scrollBar->setObjectName(QStringLiteral("qhostty-scrollbar"));
   m_scrollBar->hide();
   connect(m_scrollBar, &QScrollBar::valueChanged, this, [this](int value) {
@@ -539,6 +541,7 @@ std::optional<bool> TerminalWidget::handleAction(
         ghostty_config_free(m_appliedConfig);
       }
       m_appliedConfig = applied;
+      updateScrollbarPalette();
 
       m_focusFollowsMouse = false;
       ghostty_config_get(m_appliedConfig, &m_focusFollowsMouse,
@@ -657,8 +660,8 @@ void TerminalWidget::paintGL() {
   }
 
   const qreal scale = devicePixelRatioF();
-  context()->functions()->glViewport(0, 0, qRound(width() * scale),
-                                     qRound(height() * scale));
+  context()->functions()->glViewport(
+      0, 0, qRound(contentsRect().width() * scale), qRound(height() * scale));
   ghostty_surface_draw(m_surface);
 }
 
@@ -924,7 +927,7 @@ void TerminalWidget::syncSurfaceMetrics() {
 
   const qreal scale = std::max<qreal>(1.0, devicePixelRatioF());
   ghostty_surface_set_content_scale(m_surface, scale, scale);
-  ghostty_surface_set_size(m_surface, qRound(width() * scale),
+  ghostty_surface_set_size(m_surface, qRound(contentsRect().width() * scale),
                            qRound(height() * scale));
 }
 
@@ -1229,6 +1232,19 @@ void TerminalWidget::commandFinished(
   m_app->sendNotification(title, body);
 }
 
+void TerminalWidget::updateScrollbarPalette() {
+  QPalette palette = m_scrollBar->palette();
+  const auto setColor = [&](QPalette::ColorRole role, const char* key) {
+    ghostty_config_color_s color{};
+    if (ghostty_config_get(m_appliedConfig, &color, key, std::strlen(key))) {
+      palette.setColor(role, QColor(color.r, color.g, color.b));
+    }
+  };
+  setColor(QPalette::Window, "background");
+  setColor(QPalette::WindowText, "foreground");
+  m_scrollBar->setPalette(palette);
+}
+
 void TerminalWidget::updateScrollbar(
     const ghostty_action_scrollbar_s& scrollbar) {
   const char* mode = nullptr;
@@ -1281,9 +1297,14 @@ void TerminalWidget::updateKeyState() {
 }
 
 void TerminalWidget::layoutOverlays() {
-  const int scrollWidth = m_scrollBar != nullptr && m_scrollBar->isVisible()
+  const int scrollWidth = m_scrollBar != nullptr && !m_scrollBar->isHidden()
                               ? m_scrollBar->sizeHint().width()
                               : 0;
+  if (contentsMargins().right() != scrollWidth) {
+    setContentsMargins(0, 0, scrollWidth, 0);
+    syncSurfaceMetrics();
+    update();
+  }
   if (m_progressBar != nullptr) {
     m_progressBar->setGeometry(0, 0, std::max(0, width() - scrollWidth), 4);
   }

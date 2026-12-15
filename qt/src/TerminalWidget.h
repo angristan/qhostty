@@ -119,6 +119,7 @@ class TerminalWidget final : public QOpenGLWidget {
   void updateProgress(const ghostty_action_progress_report_s& progress);
   void commandFinished(const ghostty_action_command_finished_s& command);
   void updateScrollbar(const ghostty_action_scrollbar_s& scrollbar);
+  void updateScrollbarPalette();
   void updateKeyState();
   void layoutOverlays();
 
