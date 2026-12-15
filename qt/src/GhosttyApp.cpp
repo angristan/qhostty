@@ -354,16 +354,18 @@ bool GhosttyApp::actionCallback(ghostty_app_t app,
   return self != nullptr && self->handleAction(target, action);
 }
 
-bool GhosttyApp::readClipboardCallback(void* userdata,
-                                       ghostty_clipboard_e location,
-                                       void* state) {
+ghostty_clipboard_read_result_e GhosttyApp::readClipboardCallback(
+    void* userdata, ghostty_clipboard_e location, void* state,
+    const char* const* mimes, size_t count, bool list) {
   auto* widget = static_cast<TerminalWidget*>(userdata);
-  return widget != nullptr && widget->readClipboard(location, state);
+  return widget == nullptr
+             ? GHOSTTY_CLIPBOARD_READ_UNSUPPORTED
+             : widget->readClipboard(location, state, mimes, count, list);
 }
 
 void GhosttyApp::confirmReadClipboardCallback(
     void* userdata,
-    const char* contents,
+    const ghostty_clipboard_confirm_s* contents,
     void* state,
     ghostty_clipboard_request_e request) {
   auto* widget = static_cast<TerminalWidget*>(userdata);

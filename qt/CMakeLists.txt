@@ -6,6 +6,7 @@ set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core DBus Gui Network Widgets OpenGL OpenGLWidgets)
+find_package(OpenGL REQUIRED COMPONENTS EGL)
 find_package(LayerShellQt QUIET)
 find_package(KF6WindowSystem QUIET)
 find_package(KF6GlobalAccel QUIET)
@@ -51,6 +52,7 @@ target_link_libraries(qhostty_frontend PUBLIC
   Qt6::Widgets
   Qt6::OpenGL
   Qt6::OpenGLWidgets
+  OpenGL::EGL
 )
 if(TARGET LayerShellQt::Interface)
   target_link_libraries(qhostty_frontend PRIVATE LayerShellQt::Interface)
@@ -137,7 +139,7 @@ if(BUILD_TESTING)
   add_test(NAME qhostty_window_actions COMMAND qhostty_window_actions_test)
   set_tests_properties(qhostty_window_actions PROPERTIES
     ENVIRONMENT
-      "QT_QPA_PLATFORM=offscreen;QHOSTTY_DISABLE_GLOBAL_SHORTCUTS=1")
+      "QHOSTTY_DISABLE_GLOBAL_SHORTCUTS=1")
 
   qt_add_executable(qhostty_single_instance_test
     tests/tst_SingleInstance.cpp

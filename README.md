@@ -32,7 +32,9 @@ Qhostty currently provides:
 
 ## What Qt replaces
 
-GTK4 becomes Qt 6 Widgets: `QOpenGLWidget` for the terminal surface, `QSplitter` for splits, `QTabBar` for tabs, `QMessageBox` for dialogs.
+GTK4 becomes Qt 6 Widgets: `QOpenGLWidget` displaying frames from Ghostty's EGL render thread, `QSplitter` for splits, `QTabBar` for tabs, `QMessageBox` for dialogs.
+
+Qt imports DMA-BUF frames as EGL images to avoid reading pixels back to the CPU. If export or import fails, Qt uploads RGBA pixels instead. Set `QHOSTTY_CPU_PRESENT=1` to force this fallback when troubleshooting display issues.
 
 libadwaita is dropped rather than reimplemented. Its widgets become plain Qt ones, and its styling role falls to the desktop's own Qt style, which is Breeze under Plasma. That is why Qhostty looks native on KDE without depending on anything from KDE.
 
@@ -40,7 +42,7 @@ The optional KDE Frameworks packages cover only what Qt has no portable API for:
 
 ## Build
 
-Requirements: Zig 0.16, CMake 3.25 or newer, Ninja, Qt 6.5 or newer with Core, DBus, Gui, Network, Widgets, OpenGL, and OpenGLWidgets, Fontconfig, a C++20 compiler, and OpenGL 4.3.
+Requirements: Zig 0.17, CMake 3.25 or newer, Ninja, Qt 6.5 or newer with Core, DBus, Gui, Network, Widgets, OpenGL, and OpenGLWidgets, Fontconfig, a C++20 compiler, and OpenGL 4.3 with EGL.
 
 LayerShellQt, KF6WindowSystem, and KF6GlobalAccel are optional at build time. They enable exact Plasma quick-terminal placement, KWin effects, and KDE global shortcuts.
 
@@ -72,6 +74,8 @@ DESTDIR="$PWD/pkgroot" cmake --install build/qt-release --prefix /usr
 The installed executable uses a private `libghostty.so` under `lib/qhostty`.
 
 ## Validation
+
+The window tests require a display with OpenGL. On headless Linux, prefix the `ctest` command with `xvfb-run -a`.
 
 ```sh
 ctest --test-dir build/qt --output-on-failure

@@ -33,7 +33,7 @@ Ghostty core, PTY, fonts, configuration, and renderer
 
 The Qt application will live in a separate `qt/` directory. It will link to Ghostty through the embedded C API.
 
-The embedded runtime must gain a Linux OpenGL platform bridge. This bridge will provide the current OpenGL context, function loading, framebuffer target, redraw scheduling, and surface lifecycle callbacks.
+The embedded runtime exposes completed OpenGL frames to Qt. Ghostty owns the EGL context and rendering thread. Qt repaints the most recent memory frame when notified.
 
 ## Milestone 0: Project foundation (complete)
 
@@ -50,12 +50,9 @@ The embedded runtime must gain a Linux OpenGL platform bridge. This bridge will 
 This is the main technical risk and must be solved before other frontend work.
 
 - Add a Linux/OpenGL platform type to the embedded API.
-- Create an OpenGL 4.3 context through Qt.
-- Load OpenGL functions through `QOpenGLContext`.
-- Compare `QOpenGLWindow` and `QOpenGLWidget` for context and framebuffer behavior.
-- Pass the correct Qt framebuffer to Ghostty's renderer.
-- Schedule rendering on Qt's main thread.
-- Handle context creation, resize, loss, and destruction.
+- Use Ghostty's EGL render device and render thread.
+- Present exported RGBA frames through a Qt widget.
+- Handle resize, redraw and surface destruction.
 - Render one live shell surface.
 
 **Complete when:** a shell renders correctly, resizes cleanly, and closes without OpenGL errors or leaks.

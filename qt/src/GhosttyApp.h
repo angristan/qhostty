@@ -46,11 +46,11 @@ class GhosttyApp final : public QObject {
   static bool actionCallback(ghostty_app_t app,
                              ghostty_target_s target,
                              ghostty_action_s action);
-  static bool readClipboardCallback(void* userdata,
-                                    ghostty_clipboard_e location,
-                                    void* state);
+  static ghostty_clipboard_read_result_e readClipboardCallback(
+      void* userdata, ghostty_clipboard_e location, void* state,
+      const char* const* mimes, size_t count, bool list);
   static void confirmReadClipboardCallback(void* userdata,
-                                           const char* contents,
+                                           const ghostty_clipboard_confirm_s* contents,
                                            void* state,
                                            ghostty_clipboard_request_e request);
   static void writeClipboardCallback(

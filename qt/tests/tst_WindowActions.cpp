@@ -10,8 +10,10 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QClipboard>
 #include <QLabel>
 #include <QMenu>
+#include <QMimeData>
 #include <QPointer>
 #include <QProgressBar>
 #include <QScopedPointer>
@@ -80,6 +82,8 @@ class WindowActionsTest final : public QObject {
   Q_OBJECT
 
  private slots:
+  void paintsFirstRowAtTop();
+  void preservesBinaryClipboardData();
   void routesTabAndSplitActions();
   void movingBackgroundTabPreservesFocus();
   void detachUsesOriginalTab_data();
@@ -96,6 +100,39 @@ class WindowActionsTest final : public QObject {
   void controlsTabBarVisibility();
 };
 
+void WindowActionsTest::paintsFirstRowAtTop() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  auto config = ghostty_surface_config_new();
+  config.command = "printf '\\033[H\\033[48;2;255;0;0m\\033[2K\\033[0m'; exec cat";
+  TerminalWidget terminal(&ghostty, nullptr, &config);
+  terminal.resize(400, 200);
+  terminal.show();
+  QVERIFY(terminal.surface() != nullptr);
+  auto redRow = [&]() {
+    const QImage image = terminal.grab().toImage();
+    for (int y = 0; y < image.height(); ++y) {
+      const auto color = image.pixelColor(image.width() / 2, y);
+      if (color.red() > 200 && color.green() < 50 && color.blue() < 50) {
+        return y;
+      }
+    }
+    return -1;
+  };
+  QTRY_VERIFY(redRow() >= 0);
+  QVERIFY(redRow() < terminal.height() / 2);
+}
+
+void WindowActionsTest::preservesBinaryClipboardData() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  TerminalWidget terminal(&ghostty);
+  const ghostty_clipboard_content_s item{"application/octet-stream", "a\0bc", 3};
+  terminal.writeClipboard(GHOSTTY_CLIPBOARD_STANDARD, &item, 1, false);
+  QCOMPARE(QApplication::clipboard()->mimeData()->data(item.mime),
+           QByteArray("a\0b", 3));
+}
+
 void WindowActionsTest::movingBackgroundTabPreservesFocus() {
   GhosttyApp ghostty;
   QVERIFY(ghostty.initialize());
@@ -105,6 +142,7 @@ void WindowActionsTest::movingBackgroundTabPreservesFocus() {
   window.addTab();
   auto* selected = window.currentTab();
   window.show();
+  window.activateWindow();
   QTRY_VERIFY(selected->activeTerminal()->hasFocus());
 
   ghostty_action_s action{};
@@ -189,6 +227,7 @@ void WindowActionsTest::keepsFocusWhenBackgroundPaneCloses() {
   QVERIFY(ghostty.initialize());
   TerminalTab tab(&ghostty);
   tab.show();
+  tab.activateWindow();
   auto* left = tab.activeTerminal();
   auto* middle = tab.newSplit(left, GHOSTTY_SPLIT_DIRECTION_RIGHT);
   auto* right = tab.newSplit(middle, GHOSTTY_SPLIT_DIRECTION_RIGHT);
@@ -302,6 +341,7 @@ void WindowActionsTest::keepsTabAsTerminalInput() {
   QVERIFY(ghostty.initialize());
   MainWindow window(&ghostty);
   window.show();
+  window.activateWindow();
   TerminalWidget* terminal = window.currentTab()->activeTerminal();
   QVERIFY(terminal != nullptr);
   terminal->setFocus();

@@ -26,7 +26,7 @@ jobs:
       - name: Install Zig
         uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
-          version: 0.16.0
+          version: 0.17.1
 
       - name: Install Qt
         uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # v4
@@ -40,7 +40,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             appstream cmake desktop-file-utils libfontconfig-dev libfreetype-dev \
-            libgl-dev libharfbuzz-dev libxkbcommon-dev ninja-build
+            libegl-dev libegl-mesa0 libgl1-mesa-dri libgl-dev libharfbuzz-dev libxkbcommon-dev ninja-build \
+            libopengl-dev libxcb-cursor0 xauth xvfb
 
       - name: Configure
         run: cmake -S qt -B build/qt -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
@@ -49,7 +50,7 @@ jobs:
         run: cmake --build build/qt --parallel 2
 
       - name: Test
-        run: ctest --test-dir build/qt --output-on-failure
+        run: xvfb-run -a ctest --test-dir build/qt --output-on-failure
 
       - name: Check runtime linkage
         run: |

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QOpenGLTextureBlitter>
 #include <QOpenGLWidget>
 #include <QPoint>
 #include <QPointer>
@@ -8,6 +9,7 @@
 
 #include <ghostty.h>
 
+#include <memory>
 #include <optional>
 
 class QAction;
@@ -50,8 +52,10 @@ class TerminalWidget final : public QOpenGLWidget {
       ghostty_surface_context_e context) const;
   void freeInheritedConfig(ghostty_surface_config_s& config) const;
 
-  bool readClipboard(ghostty_clipboard_e location, void* state);
-  void confirmReadClipboard(const char* contents,
+  ghostty_clipboard_read_result_e readClipboard(
+      ghostty_clipboard_e location, void* state, const char* const* mimes,
+      size_t count, bool list);
+  void confirmReadClipboard(const ghostty_clipboard_confirm_s* contents,
                             void* state,
                             ghostty_clipboard_request_e request);
   void writeClipboard(ghostty_clipboard_e location,
@@ -96,13 +100,11 @@ class TerminalWidget final : public QOpenGLWidget {
   bool event(QEvent* event) override;
   bool eventFilter(QObject* watched, QEvent* event) override;
 
- private slots:
-  void cleanupContext();
-
  private:
-  static ghostty_opengl_proc_t getProcAddress(const char* name);
-  static uint32_t getFramebuffer(void* userdata);
-
+  void cleanupContext();
+  void presentFrame();
+  bool importDmabuf(const ghostty_frame_s& frame);
+  void uploadPixels(const ghostty_frame_s& frame);
   void createSurface();
   void destroySurface();
   void syncSurfaceMetrics();
@@ -130,7 +132,12 @@ class TerminalWidget final : public QOpenGLWidget {
   ghostty_surface_t m_surface = nullptr;
   ghostty_config_t m_appliedConfig = nullptr;
   ghostty_surface_config_s m_config{};
-  bool m_contextRealized = false;
+  // The latest frame from the renderer, held as a texture in our context.
+  std::unique_ptr<QOpenGLTextureBlitter> m_blitter;
+  uint32_t m_frameTexture = 0;
+  QSize m_frameSize;
+  bool m_memoryTexture = false;
+  bool m_dmabufUnusable = false;
   bool m_composing = false;
   bool m_suppressLeftMouseRelease = false;
   bool m_focusFollowsMouse = false;
