@@ -76,9 +76,16 @@ TerminalWidget* TerminalTab::newSplit(
       parentSplitter != nullptr &&
       parentSplitter->orientation() == orientation) {
     const int sourceIndex = parentSplitter->indexOf(source);
-    parentSplitter->insertWidget(before ? sourceIndex : sourceIndex + 1,
-                                 terminal);
+    auto sizes = parentSplitter->sizes();
+    const int available =
+        qMax(2, sizes[sourceIndex] - parentSplitter->handleWidth());
+    const int index = before ? sourceIndex : sourceIndex + 1;
+    sizes[sourceIndex] = available / 2;
+    sizes.insert(index, available - available / 2);
+    parentSplitter->insertWidget(index, terminal);
+    parentSplitter->setSizes(sizes);
   } else {
+    const int extent = horizontal ? source->width() : source->height();
     auto* splitter = new QSplitter(orientation);
     splitter->setChildrenCollapsible(false);
     splitter->setHandleWidth(1);
@@ -98,7 +105,9 @@ TerminalWidget* TerminalTab::newSplit(
       splitter->addWidget(source);
       splitter->addWidget(terminal);
     }
-    splitter->setSizes({1, 1});
+    // Qt clamps each size to the pane minimum, which may only be known
+    // for the existing terminal until the new OpenGL surface is realized.
+    splitter->setSizes({extent, extent});
   }
 
   setActive(terminal);
@@ -269,7 +278,10 @@ void TerminalTab::collapseSplitter(QSplitter* splitter) {
 
 void TerminalTab::equalizeSplitter(QSplitter* splitter) {
   if (splitter != nullptr && splitter->count() > 0) {
-    splitter->setSizes(QList<int>(splitter->count(), 1));
+    const int extent = splitter->orientation() == Qt::Horizontal
+                           ? splitter->width()
+                           : splitter->height();
+    splitter->setSizes(QList<int>(splitter->count(), extent));
   }
 }
 
