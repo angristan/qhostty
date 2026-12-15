@@ -15,6 +15,7 @@
 #include <QLabel>
 #include <QMenu>
 #include <QMimeData>
+#include <QPlainTextEdit>
 #include <QPointer>
 #include <QProgressBar>
 #include <QScopedPointer>
@@ -85,6 +86,7 @@ class WindowActionsTest final : public QObject {
  private slots:
   void paintsFirstRowAtTop();
   void preservesBinaryClipboardData();
+  void previewsMultilinePaste();
   void routesTabAndSplitActions();
   void movingBackgroundTabPreservesFocus();
   void detachUsesOriginalTab_data();
@@ -134,6 +136,40 @@ void WindowActionsTest::preservesBinaryClipboardData() {
   terminal.writeClipboard(GHOSTTY_CLIPBOARD_STANDARD, &item, 1, false);
   QCOMPARE(QApplication::clipboard()->mimeData()->data(item.mime),
            QByteArray("a\0b", 3));
+}
+
+void WindowActionsTest::previewsMultilinePaste() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  auto config = ghostty_surface_config_new();
+  config.command = "cat";
+  TerminalWidget terminal(&ghostty, nullptr, &config);
+  terminal.show();
+  QVERIFY(terminal.surface() != nullptr);
+  const QString text = QStringLiteral("sample line\n").repeated(50) +
+                       QStringLiteral("<b>last line</b>");
+  QApplication::clipboard()->setText(text);
+
+  QString preview;
+  int result = -1;
+  QTimer::singleShot(0, &terminal, [&]() {
+    auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (!dialog) {
+      return;
+    }
+    if (auto* edit = dialog->findChild<QPlainTextEdit*>()) {
+      preview = edit->toPlainText();
+    }
+    QTest::keyClick(dialog, Qt::Key_Return);
+    result = dialog->result();
+    if (dialog->isVisible()) {
+      dialog->reject();
+      result = -1;
+    }
+  });
+  QVERIFY(terminal.runBindingAction(QStringLiteral("paste_from_clipboard")));
+  QCOMPARE(preview, text);
+  QCOMPARE(result, int(QDialog::Rejected));
 }
 
 void WindowActionsTest::movingBackgroundTabPreservesFocus() {

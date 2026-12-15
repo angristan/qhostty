@@ -101,6 +101,9 @@ class TerminalWidget final : public QOpenGLWidget {
   bool eventFilter(QObject* watched, QEvent* event) override;
 
  private:
+  bool confirmClipboard(const QString& operation,
+                        const ghostty_clipboard_content_s* contents,
+                        size_t count);
   void cleanupContext();
   void presentFrame();
   bool importDmabuf(const ghostty_frame_s& frame);
