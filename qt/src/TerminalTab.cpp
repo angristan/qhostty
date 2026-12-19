@@ -29,6 +29,18 @@ TerminalTab::TerminalTab(GhosttyApp* app,
   setActive(terminal);
   updateHandles();
   connect(this, &TerminalTab::configChanged, this, &TerminalTab::updateHandles);
+  auto updateDivider = [this](ghostty_config_t config) {
+    ghostty_config_color_s color{};
+    if (ghostty_config_get(config, &color, "split-divider-color",
+                           sizeof("split-divider-color") - 1)) {
+      setStyleSheet(QStringLiteral("QSplitter::handle { background: %1; }")
+                        .arg(QColor(color.r, color.g, color.b).name()));
+    } else {
+      setStyleSheet({});
+    }
+  };
+  updateDivider(app->config());
+  connect(this, &TerminalTab::configChanged, this, updateDivider);
 }
 
 QList<TerminalWidget*> TerminalTab::terminals() const {
@@ -136,6 +148,7 @@ void TerminalTab::insertSplit(TerminalWidget* terminal, TerminalWidget* source,
 void TerminalTab::updateHandles() {
   const auto panes = terminals();
   for (auto* pane : panes) {
+    pane->setSplit(panes.size() > 1);
     const char* mode = nullptr;
     ghostty_config_get(pane->config(), &mode, "drag-handle",
                        sizeof("drag-handle") - 1);

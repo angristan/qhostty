@@ -46,6 +46,7 @@ class TerminalWidget final : public QOpenGLWidget {
   [[nodiscard]] const QString& title() const { return m_title; }
   [[nodiscard]] bool hasBellTitle() const { return m_bellTitle; }
   void setTitle(const QString& title);
+  void setSplit(bool split);
   [[nodiscard]] const QString& workingDirectory() const {
     return m_workingDirectory;
   }
@@ -129,6 +130,7 @@ class TerminalWidget final : public QOpenGLWidget {
   void updateProgress(const ghostty_action_progress_report_s& progress);
   void commandFinished(const ghostty_action_command_finished_s& command);
   void ringBell();
+  void updateSplitShade();
   void setBellIndicators(bool title, bool border);
   void updateScrollbar(const ghostty_action_scrollbar_s& scrollbar);
   void updateScrollbarPalette();
@@ -161,6 +163,8 @@ class TerminalWidget final : public QOpenGLWidget {
   QByteArray m_commandUtf8;
   QByteArray m_initialInputUtf8;
   QSize m_cellSize;
+  QWidget* m_splitShade;
+  bool m_split = false;
   QFrame* m_searchFrame;
   QLineEdit* m_searchEdit;
   QLabel* m_searchCount;

@@ -107,6 +107,7 @@ class WindowActionsTest final : public QObject {
   void promptWindowTitle();
   void resizeWindowRequest();
   void resizeOverlay();
+  void splitAppearance();
   void halvesOnlyTheSplitPane();
   void dragPreservesSplitSurfaces();
   void visualTabOverview();
@@ -495,6 +496,45 @@ void WindowActionsTest::resizeOverlay() {
   apply("resize-overlay = never\n");
   terminal.resize(720, 440);
   QVERIFY(label->isHidden());
+}
+
+void WindowActionsTest::splitAppearance() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  TerminalTab tab(&ghostty);
+  tab.resize(800, 500);
+  tab.show();
+  tab.activateWindow();
+  auto* left = tab.activeTerminal();
+  auto* shade = left->findChild<QWidget*>("qhostty-split-shade");
+  QVERIFY(shade && shade->isHidden());
+  auto* right = tab.newSplit(left, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  QTRY_VERIFY(right->hasFocus());
+  auto apply = [left](const QByteArray& text) {
+    auto config = configFromText(text);
+    QVERIFY(config);
+    ghostty_action_s change{};
+    change.tag = GHOSTTY_ACTION_CONFIG_CHANGE;
+    change.action.config_change.config = config;
+    QVERIFY(left->handleAction(change).value_or(false));
+    ghostty_config_free(config);
+  };
+  apply("unfocused-split-opacity = 0.2\nunfocused-split-fill = #ff0000\n"
+        "split-divider-color = #00ff00\n");
+  QTRY_VERIFY(shade->isVisible());
+  QVERIFY(shade->testAttribute(Qt::WA_TransparentForMouseEvents));
+  QCOMPARE(shade->palette().color(QPalette::Window), QColor(255, 0, 0, 204));
+  QVERIFY(tab.present(left));
+  QTRY_VERIFY(shade->isHidden());
+  QVERIFY(tab.present(right));
+  QTRY_VERIFY(shade->isVisible());
+  apply("unfocused-split-opacity = 1\n");
+  QVERIFY(shade->isHidden());
+  apply("background = #123456\n");
+  QCOMPARE(shade->palette().color(QPalette::Window).name(), QString("#123456"));
+  QVERIFY(tab.closeSurface(right));
+  QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+  QVERIFY(shade->isHidden());
 }
 
 void WindowActionsTest::halvesOnlyTheSplitPane() {
