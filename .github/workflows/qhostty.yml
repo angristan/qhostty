@@ -81,10 +81,10 @@ jobs:
         run: |
           # Don't invalidate the core with a new Git SHA on every Qt-only change.
           version=$(awk -F'"' '/^    \.version =/ {print $2; exit}' build.zig.zon)
-          cmake -S qt -B build/qt -G Ninja -DCMAKE_BUILD_TYPE=Debug \
-            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DBUILD_TESTING=ON \
+          cmake -S qt --preset debug -B build/qt \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DQHOSTTY_PREBUILT_CORE=${{ steps.core.outputs.cache-hit == 'true' }} \
-            -DQHOSTTY_BUNDLE_RESOURCES=ON "-DQHOSTTY_ZIG_FLAGS=-Dversion-string=${version}-ci"
+            "-DQHOSTTY_ZIG_FLAGS=-Dversion-string=${version}-ci"
 
       - name: Build
         run: |
@@ -110,6 +110,13 @@ jobs:
 
       - name: Launch installed terminal
         run: xvfb-run -a bash .github/scripts/qhostty-installed.sh "$RUNNER_TEMP/qhostty-root/usr"
+
+      - name: Test local archive
+        run: |
+          cpack --config build/qt/CPackConfig.cmake -G TGZ -B "$RUNNER_TEMP/packages"
+          mkdir "$RUNNER_TEMP/unpacked"
+          tar -xzf "$RUNNER_TEMP"/packages/qhostty-*.tar.gz --strip-components=1 -C "$RUNNER_TEMP/unpacked"
+          xvfb-run -a bash .github/scripts/qhostty-installed.sh "$RUNNER_TEMP/unpacked"
 
   nix:
     runs-on: ubuntu-24.04

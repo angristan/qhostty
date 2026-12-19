@@ -4,8 +4,9 @@
 
 To build [Qhostty](../README.md) from source, you need:
 
-- Zig 0.17, CMake 3.25+, Ninja, pkg-config and a C++20 compiler
-- Qt 6.5+ with Core, DBus, Gui, Network, Widgets, OpenGL and OpenGLWidgets
+- Zig 0.17, CMake 3.25+ with CPack, Ninja, pkg-config and a C++20 compiler
+- Qt 6.5+ with Core, DBus, Gui, Network, Widgets, OpenGL and OpenGLWidgets (plus Test for debug builds)
+- ncurses tools (`tic` and `infotocap`) for the bundled terminal resources
 - Fontconfig, libxkbcommon (including X11), wayland-client and X11 protocol headers
 - OpenGL 4.3 with EGL
 
@@ -16,34 +17,38 @@ Optional dependencies:
 - **KF6GlobalAccel** registers global shortcuts with Plasma.
 - **Qt Multimedia** plays custom bell sounds (`bell-features = audio`). System bells, attention requests, title indicators and pane borders work without it.
 
-From the repository root:
+Run these commands from the repository root. For a debug build with tests:
 
 ```sh
-cmake -S qt -B build/qt -G Ninja \
-  -DCMAKE_BUILD_TYPE=Debug \
-  -DBUILD_TESTING=ON
-cmake --build build/qt --parallel
-build/qt/qhostty +version
-build/qt/qhostty
+(cd qt && cmake --workflow --preset debug)
+build/qt-debug/qhostty
 ```
 
-### Release build
+### Local package
+
+Build an optimized tarball and try it without installing anything system-wide:
 
 ```sh
-cmake -S qt -B build/qt-release -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DQHOSTTY_GHOSTTY_OPTIMIZE=ReleaseFast \
-  -DQHOSTTY_GHOSTTY_CPU=baseline
-cmake --build build/qt-release --parallel
+(cd qt && cmake --workflow --preset package)
+mkdir -p build/try
+tar -xzf build/qt-release/qhostty-*.tar.gz --strip-components=1 -C build/try
+build/try/bin/qhostty
 ```
 
-Install into a staging directory:
+The archive includes the private Ghostty library, themes, shell integration
+and terminfo. It still needs compatible Qt, KDE (if enabled) and system
+libraries. Keep the extracted directory together and separate from any
+Ghostty installation: both use `share/ghostty` and `share/terminfo`.
+
+For distro packaging, stage the same build under a temporary root:
 
 ```sh
-DESTDIR="$PWD/pkgroot" cmake --install build/qt-release --prefix /usr
+DESTDIR="$PWD/build/pkgroot" cmake --install build/qt-release --prefix /usr
 ```
 
-The installed executable loads a private `libghostty.so` from the configured library directory under `qhostty/`. For a self-contained prefix, configure with `-DQHOSTTY_BUNDLE_RESOURCES=ON` and install ncurses tools (`tic` and `infotocap`) before building. Otherwise, supply Ghostty terminfo, themes and shell integration separately.
+If the distro supplies Ghostty resources separately, configure with
+`cmake -S qt --preset release -B build/distro -DQHOSTTY_BUNDLE_RESOURCES=OFF`
+and build and install from `build/distro` instead.
 
 ## Validation
 
@@ -52,8 +57,8 @@ On x86_64 Linux with KVM, `nix build .#checks.x86_64-linux.qhostty-plasma` boots
 The window tests require a display with OpenGL. On headless Linux, prefix the `ctest` command with `xvfb-run -a`.
 
 ```sh
-ctest --test-dir build/qt --output-on-failure
-! ldd build/qt/qhostty | grep -E 'libgtk|libadwaita'
+ctest --test-dir build/qt-debug --output-on-failure
+! ldd build/qt-debug/qhostty | grep -E 'libgtk|libadwaita'
 ```
 
 For a manual Plasma Wayland smoke test, check shell rendering, keyboard shortcuts, IME preedit and commit, selection, both clipboards, mouse-reporting applications, scrolling, tabs, nested splits, window creation, configuration reload, 100% and fractional scaling, and clean shutdown.
@@ -74,4 +79,4 @@ For a manual Plasma Wayland smoke test, check shell rendering, keyboard shortcut
 A `QOpenGLWidget` displays frames from Ghostty's EGL render thread. Qt imports
 DMA-BUF frames as EGL images to avoid copying pixels back to the CPU. If
 export or import fails, Qt uploads RGBA pixels instead. To test that fallback,
-run `QHOSTTY_CPU_PRESENT=1 build/qt/qhostty`.
+run `QHOSTTY_CPU_PRESENT=1 build/qt-debug/qhostty`.
