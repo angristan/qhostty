@@ -88,6 +88,8 @@ class TerminalWidget final : public QOpenGLWidget {
   QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
 
   void mouseMoveEvent(QMouseEvent* event) override;
+  void dragEnterEvent(QDragEnterEvent* event) override;
+  void dropEvent(QDropEvent* event) override;
   void mousePressEvent(QMouseEvent* event) override;
   void mouseReleaseEvent(QMouseEvent* event) override;
   void wheelEvent(QWheelEvent* event) override;

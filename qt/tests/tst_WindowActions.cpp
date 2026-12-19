@@ -12,6 +12,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QDialog>
+#include <QDragEnterEvent>
 #include <QInputDialog>
 #include <QLabel>
 #include <QMenu>
@@ -88,6 +89,7 @@ class WindowActionsTest final : public QObject {
   void paintsFirstRowAtTop();
   void preservesBinaryClipboardData();
   void previewsMultilinePaste();
+  void dropsLocalFiles();
   void routesTabAndSplitActions();
   void movingBackgroundTabPreservesFocus();
   void detachUsesOriginalTab_data();
@@ -141,6 +143,57 @@ void WindowActionsTest::preservesBinaryClipboardData() {
   terminal.writeClipboard(GHOSTTY_CLIPBOARD_STANDARD, &item, 1, false);
   QCOMPARE(QApplication::clipboard()->mimeData()->data(item.mime),
            QByteArray("a\0b", 3));
+}
+
+void WindowActionsTest::dropsLocalFiles() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  auto config = ghostty_surface_config_new();
+  config.command = "cat";
+  TerminalWidget terminal(&ghostty, nullptr, &config);
+  terminal.show();
+  QVERIFY(terminal.surface() != nullptr);
+
+  QMimeData mime;
+  auto enter = [&](Qt::DropActions actions) {
+    QDragEnterEvent event(QPoint(), actions, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&terminal, &event);
+    return event.isAccepted();
+  };
+  const auto file = QUrl::fromLocalFile(QStringLiteral("/tmp/a b"));
+  mime.setUrls({file, QUrl(QStringLiteral("https://example.org/file"))});
+  QVERIFY(!enter(Qt::CopyAction));
+  mime.setUrls({QUrl::fromLocalFile(QStringLiteral("/tmp/a\nb"))});
+  QVERIFY(!enter(Qt::CopyAction));
+  mime.setUrls({file, QUrl::fromLocalFile(QStringLiteral("/tmp/it's $5;"))});
+  QVERIFY(!enter(Qt::MoveAction));
+  const auto encoded = mime.data(QStringLiteral("text/uri-list"));
+  const auto urls = mime.urls();
+  mime.clear();
+  mime.setData(QStringLiteral("application/x-kde4-urilist"), encoded);
+  QVERIFY(enter(Qt::CopyAction));
+  mime.setUrls(urls);
+  QVERIFY(enter(Qt::CopyAction | Qt::MoveAction));
+  QDropEvent drop({}, Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton,
+                  Qt::NoModifier);
+  QApplication::sendEvent(&terminal, &drop);
+  QVERIFY(drop.isAccepted());
+  QCOMPARE(drop.dropAction(), Qt::CopyAction);
+
+  auto contents = [&]() {
+    ghostty_selection_s viewport{};
+    viewport.top_left.tag = viewport.bottom_right.tag = GHOSTTY_POINT_VIEWPORT;
+    viewport.top_left.coord = GHOSTTY_POINT_COORD_TOP_LEFT;
+    viewport.bottom_right.coord = GHOSTTY_POINT_COORD_BOTTOM_RIGHT;
+    ghostty_text_s text{};
+    if (!ghostty_surface_read_text(terminal.surface(), viewport, &text)) {
+      return QByteArray();
+    }
+    const QByteArray bytes(text.text, text.text_len);
+    ghostty_surface_free_text(terminal.surface(), &text);
+    return bytes.trimmed();
+  };
+  QTRY_COMPARE(contents(), QByteArray("'/tmp/a b' '/tmp/it'\\''s $5;'"));
 }
 
 void WindowActionsTest::previewsMultilinePaste() {
