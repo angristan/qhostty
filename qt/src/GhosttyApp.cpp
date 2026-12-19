@@ -445,9 +445,11 @@ void GhosttyApp::closeSurfaceCallback(void* userdata, bool processAlive) {
     return;
   }
 
+  // Move focus before the next key in this event batch. Keep modal
+  // confirmation outside Ghostty's callback and cross-thread calls queued.
   QMetaObject::invokeMethod(
       widget, [widget, processAlive]() { widget->requestClose(processAlive); },
-      Qt::QueuedConnection);
+      processAlive ? Qt::QueuedConnection : Qt::AutoConnection);
 }
 
 bool GhosttyApp::handleAction(ghostty_target_s target,

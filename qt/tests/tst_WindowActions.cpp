@@ -96,6 +96,7 @@ class WindowActionsTest final : public QObject {
   void paintsFirstRowAtTop();
   void configuredWindowState();
   void cancelBulkClose();
+  void consecutiveSplitCloses();
   void searchOverlay();
   void configurationErrors();
   void preservesBinaryClipboardData();
@@ -569,6 +570,37 @@ void WindowActionsTest::resizeOverlay() {
   apply("resize-overlay = never\n");
   terminal.resize(720, 440);
   QVERIFY(label->isHidden());
+}
+
+void WindowActionsTest::consecutiveSplitCloses() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  TerminalTab tab(&ghostty);
+  tab.resize(800, 500);
+  tab.show();
+  tab.activateWindow();
+  auto* left = tab.activeTerminal();
+  auto* right = tab.newSplit(left, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  auto* bottom = tab.newSplit(right, GHOSTTY_SPLIT_DIRECTION_DOWN);
+  QTRY_VERIFY(bottom->hasFocus());
+  auto config = configFromText("confirm-close-surface = false\n");
+  QVERIFY(config);
+  const auto cleanup = qScopeGuard([&] {
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    ghostty_config_free(config);
+  });
+  for (auto* pane : tab.terminals()) {
+    QTRY_VERIFY(pane->surface());
+    ghostty_surface_update_config(pane->surface(), config);
+  }
+
+  // Both shortcuts can arrive in the same Wayland event batch.
+  QVERIFY(tab.activeTerminal()->runBindingAction("close_surface"));
+  QVERIFY(tab.activeTerminal()->runBindingAction("close_surface"));
+  QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+  QCOMPARE(tab.terminals().size(), 1);
+  QCOMPARE(tab.activeTerminal(), left);
+  QVERIFY(left->hasFocus());
 }
 
 void WindowActionsTest::splitAppearance() {
