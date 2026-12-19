@@ -12,6 +12,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QDialog>
+#include <QInputDialog>
 #include <QLabel>
 #include <QMenu>
 #include <QMimeData>
@@ -91,6 +92,10 @@ class WindowActionsTest final : public QObject {
   void movingBackgroundTabPreservesFocus();
   void detachUsesOriginalTab_data();
   void detachUsesOriginalTab();
+  void detachTabBinding();
+  void independentWindowTitle();
+  void promptWindowTitle();
+  void resizeWindowRequest();
   void halvesOnlyTheSplitPane();
   void keepsFocusWhenBackgroundPaneCloses();
   void navigatesWithinSplitColumn();
@@ -234,6 +239,88 @@ void WindowActionsTest::detachUsesOriginalTab() {
   if (closing == 0) {
     QVERIFY(target && target->window() != &window);
   }
+}
+
+void WindowActionsTest::detachTabBinding() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.show();
+  auto* first = window.currentTab();
+  auto* terminal = first->activeTerminal();
+  const auto detach = QStringLiteral("move_tab_to_new_window");
+  QVERIFY(terminal->surface());
+  QVERIFY(!terminal->runBindingAction(detach));
+  window.addTab();
+  auto* second = window.currentTab();
+  QVERIFY(terminal->runBindingAction(detach));
+  QVERIFY(first->window() != &window);
+  QScopedPointer<QWidget> detached(first->window());
+  QCOMPARE(window.currentTab(), second);
+  QCOMPARE(first->activeTerminal(), terminal);
+  QVERIFY(!terminal->runBindingAction(detach));
+}
+
+void WindowActionsTest::independentWindowTitle() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.show();
+  auto* first = window.currentTab();
+  auto* terminal = first->activeTerminal();
+  QVERIFY(terminal->runBindingAction(QStringLiteral("set_window_title:Workspace")));
+  QVERIFY(terminal->runBindingAction(QStringLiteral("set_tab_title:Project")));
+  QCOMPARE(first->title(), QStringLiteral("Project"));
+  QCOMPARE(window.windowTitle(), QStringLiteral("Workspace"));
+  window.addTab();
+  QCOMPARE(window.windowTitle(), QStringLiteral("Workspace"));
+  QVERIFY(terminal->runBindingAction(QStringLiteral("set_window_title:")));
+  QCOMPARE(window.windowTitle(), window.currentTab()->title());
+  window.findChild<QTabBar*>()->setCurrentIndex(0);
+  QCOMPARE(window.windowTitle(), QStringLiteral("Project"));
+}
+
+void WindowActionsTest::promptWindowTitle() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.show();
+  auto* terminal = window.currentTab()->activeTerminal();
+  terminal->setTitle(QStringLiteral("Shell"));
+  QTimer::singleShot(0, &window, [] {
+    auto* dialog = qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
+    QVERIFY(dialog);
+    dialog->setTextValue(QStringLiteral("Workspace"));
+    dialog->accept();
+  });
+  QVERIFY(terminal->runBindingAction(QStringLiteral("prompt_window_title")));
+  QCOMPARE(window.windowTitle(), QStringLiteral("Workspace"));
+  QCOMPARE(terminal->title(), QStringLiteral("Shell"));
+}
+
+void WindowActionsTest::resizeWindowRequest() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.show();
+  auto* tab = window.currentTab();
+  auto* terminal = tab->activeTerminal();
+  ghostty_action_s action{};
+  action.tag = GHOSTTY_ACTION_RESIZE_WINDOW;
+  action.action.resize_window = {640, 380};
+  QVERIFY(window.handleAction(terminal, action).value_or(false));
+  QCOMPARE(terminal->contentsRect().size(), QSize(640, 380));
+  action.action.resize_window = {0, 420};
+  QVERIFY(window.handleAction(terminal, action).value_or(false));
+  QCOMPARE(terminal->contentsRect().size(), QSize(640, 420));
+  const QSize original = window.size();
+  action.action.resize_window = {800, 600};
+  QVERIFY(tab->newSplit(terminal, GHOSTTY_SPLIT_DIRECTION_RIGHT));
+  QCOMPARE(window.handleAction(terminal, action), std::optional<bool>(false));
+  window.addTab();
+  auto* other = window.currentTab()->activeTerminal();
+  QCOMPARE(window.handleAction(other, action), std::optional<bool>(false));
+  QCOMPARE(window.size(), original);
 }
 
 void WindowActionsTest::halvesOnlyTheSplitPane() {
