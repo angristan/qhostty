@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Qhostty</title>
+  <defs>
+    <linearGradient id="silver" x2="0" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".08" stop-color="#d5d6db"/>
+      <stop offset=".25" stop-color="#f6f7fa"/>
+      <stop offset=".6" stop-color="#b5b6be"/>
+      <stop offset=".91" stop-color="#74757e"/>
+      <stop offset="1" stop-color="#45454c"/>
+    </linearGradient>
+    <linearGradient id="bezel" x2="0" y2="1">
+      <stop stop-color="#303038"/>
+      <stop offset=".42" stop-color="#151518"/>
+      <stop offset="1" stop-color="#050506"/>
+    </linearGradient>
+    <linearGradient id="screen" x2="0" y2="1">
+      <stop stop-color="#17234b"/>
+      <stop offset=".3" stop-color="#000f3e"/>
+      <stop offset=".76" stop-color="#0117ad"/>
+      <stop offset="1" stop-color="#0b1ce8"/>
+    </linearGradient>
+    <linearGradient id="glass" x2="0" y2="1">
+      <stop stop-color="#afbeff" stop-opacity=".5"/>
+      <stop offset=".06" stop-color="#a1adff" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#8cafff" stop-opacity=".04"/>
+    </linearGradient>
+    <radialGradient id="shade">
+      <stop offset=".72" stop-color="#000625" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000625" stop-opacity=".12"/>
+    </radialGradient>
+    <radialGradient id="glow">
+      <stop offset=".48" stop-color="#62caff"/>
+      <stop offset=".72" stop-color="#287dff" stop-opacity=".68"/>
+      <stop offset="1" stop-color="#135eff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ghost" x2="0" y2="1">
+      <stop stop-color="#eaeaff"/>
+      <stop offset="1" stop-color="#86c1ff"/>
+    </linearGradient>
+    <pattern id="phosphor" patternUnits="userSpaceOnUse" width="8" height="8">
+      <circle cx="4" cy="4" r="2.35" fill="#579dff"/>
+    </pattern>
+    <pattern id="lit" patternUnits="userSpaceOnUse" width="8" height="8">
+      <circle cx="4" cy="4" r="2.35" fill="white"/>
+    </pattern>
+    <path id="mascot" d="M96 148a62 62 0 0 1 124 0v63c0 21-24 29-41 15q-21 17-42 0c-17 14-41 6-41-15Z"/>
+  </defs>
+
+  <rect x="2" y="2" width="508" height="508" rx="125" fill="url(#silver)" stroke="#bbbcc0" stroke-width="2"/>
+  <rect x="6" y="6" width="500" height="500" rx="121" fill="none" stroke="#fff" stroke-opacity=".23" stroke-width="5"/>
+  <rect x="26" y="26" width="460" height="460" rx="106" fill="url(#bezel)" stroke="#08080a" stroke-width="3"/>
+  <rect x="53" y="53" width="406" height="406" rx="81" fill="url(#screen)" stroke="#040512" stroke-width="7"/>
+
+  <!-- Plasma peaks follow the bottom of the tube. -->
+  <path fill="#00e0ff" d="M57 403 106 388 235 434 140 459H134a81 81 0 0 1-77-56Z"/>
+  <path fill="#0576fa" d="M99 451 288 387 414 430 373 459H134a81 81 0 0 1-35-8Z"/>
+  <path fill="#a04fff" d="M216 459 459 376V378a81 81 0 0 1-81 81Z"/>
+  <rect x="53" y="53" width="406" height="406" rx="81" fill="url(#shade)"/>
+  <rect x="53" y="53" width="406" height="406" rx="81" fill="url(#phosphor)" opacity=".12"/>
+  <path fill="url(#glass)" d="M53 134a81 81 0 0 1 81-81h244a81 81 0 0 1 81 81v30Q337 251 53 198Z"/>
+
+  <g xmlns:xlink="http://www.w3.org/1999/xlink">
+    <ellipse cx="158" cy="164" rx="98" ry="110" fill="url(#glow)"/>
+    <use xlink:href="#mascot" fill="url(#ghost)" stroke="#e0faff" stroke-width="3"/>
+    <use xlink:href="#mascot" fill="url(#lit)" opacity=".38"/>
+  </g>
+  <circle cx="124" cy="130" r="7" fill="#009bff"/>
+  <circle cx="112" cy="145" r="7" fill="#26b807"/>
+  <circle cx="124" cy="160" r="7" fill="#ff9100"/>
+  <path d="m140 136 15 11-15 11m33-3h30" fill="none" stroke="#071e63" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

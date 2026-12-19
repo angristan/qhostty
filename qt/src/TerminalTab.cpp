@@ -5,12 +5,62 @@
 #include "TerminalWidget.h"
 
 #include <QBoxLayout>
-#include <QLabel>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QRubberBand>
 #include <QSplitter>
+#include <QVariantAnimation>
 
 #include <algorithm>
+
+namespace {
+class SplitHandle final : public QWidget {
+ public:
+  explicit SplitHandle(QWidget* parent) : QWidget(parent) {
+    setObjectName(QStringLiteral("qhostty-split-handle"));
+    setToolTip(tr("Drag to move this split"));
+    // Stop Qt from focusing the parent terminal on mouse press.
+    setFocusPolicy(Qt::ClickFocus);
+    setCursor(Qt::OpenHandCursor);
+    setFixedSize(40, 14);
+    m_fade.setDuration(100);
+    m_fade.setStartValue(0.0);
+    m_fade.setEndValue(1.0);
+    connect(&m_fade, &QVariantAnimation::valueChanged, this, [this] { update(); });
+  }
+
+ protected:
+  void enterEvent(QEnterEvent*) override {
+    m_fade.setDirection(QAbstractAnimation::Forward);
+    m_fade.start();
+  }
+
+  void leaveEvent(QEvent*) override {
+    m_fade.setDirection(QAbstractAnimation::Backward);
+    m_fade.start();
+  }
+
+  void hideEvent(QHideEvent*) override {
+    m_fade.stop();
+    m_fade.setCurrentTime(0);
+  }
+
+  void paintEvent(QPaintEvent*) override {
+    // Fade the paint, not the hit target on the OpenGL surface.
+    QPainter painter(this);
+    painter.setOpacity(m_fade.currentValue().toReal());
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(palette().highlight());
+    painter.drawRoundedRect(rect(), 4, 4);
+    painter.setPen(palette().highlightedText().color());
+    painter.drawText(rect(), Qt::AlignCenter, QStringLiteral("•••"));
+  }
+
+ private:
+  QVariantAnimation m_fade;
+};
+}  // namespace
 
 TerminalTab::TerminalTab(GhosttyApp* app,
                          QWidget* parent,
@@ -151,7 +201,7 @@ void TerminalTab::updateHandles() {
     const char* mode = nullptr;
     ghostty_config_get(pane->config(), &mode, "drag-handle",
                        sizeof("drag-handle") - 1);
-    auto* handle = pane->findChild<QLabel*>("qhostty-split-handle");
+    auto* handle = pane->findChild<QWidget*>("qhostty-split-handle");
     handle->setVisible(QByteArrayView(mode) == "always" ||
                        (QByteArrayView(mode) != "never" && panes.size() > 1));
   }
@@ -160,11 +210,11 @@ void TerminalTab::updateHandles() {
 bool TerminalTab::eventFilter(QObject* watched, QEvent* event) {
   if (event->type() == QEvent::Resize) {
     if (auto* pane = qobject_cast<TerminalWidget*>(watched)) {
-      auto* handle = pane->findChild<QLabel*>("qhostty-split-handle");
+      auto* handle = pane->findChild<QWidget*>("qhostty-split-handle");
       handle->move((pane->width() - handle->width()) / 2, 0);
     }
   }
-  if (auto* handle = qobject_cast<QLabel*>(watched)) {
+  if (auto* handle = dynamic_cast<SplitHandle*>(watched)) {
     if (event->type() == QEvent::Hide) {
       m_dropPreview->hide();
     } else if (event->type() == QEvent::MouseButtonPress ||
@@ -397,18 +447,7 @@ void TerminalTab::connectTerminal(TerminalWidget* terminal) {
   connect(terminal, &TerminalWidget::configChanged, this,
           &TerminalTab::configChanged);
 
-  auto* handle = new QLabel(QStringLiteral("•••"), terminal);
-  handle->setObjectName(QStringLiteral("qhostty-split-handle"));
-  handle->setToolTip(tr("Drag to move this split"));
-  // Stop Qt from focusing the parent terminal on mouse press.
-  handle->setFocusPolicy(Qt::ClickFocus);
-  handle->setCursor(Qt::OpenHandCursor);
-  handle->setAlignment(Qt::AlignCenter);
-  handle->setFixedSize(40, 14);
-  handle->setStyleSheet(QStringLiteral(
-      "QLabel { background: palette(button); color: palette(button-text); "
-      "border-radius: 4px; } QLabel:hover { background: palette(highlight); "
-      "color: palette(highlighted-text); }"));
+  auto* handle = new SplitHandle(terminal);
   handle->installEventFilter(this);
   terminal->installEventFilter(this);
 }

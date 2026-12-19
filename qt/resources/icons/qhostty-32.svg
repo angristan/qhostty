@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <title>Qhostty</title>
+  <defs>
+    <linearGradient id="frame" x2="0" y2="1">
+      <stop stop-color="#f8faff"/>
+      <stop offset="1" stop-color="#73747e"/>
+    </linearGradient>
+    <linearGradient id="screen" x2="0" y2="1">
+      <stop stop-color="#233664"/>
+      <stop offset=".4" stop-color="#031044"/>
+      <stop offset="1" stop-color="#0b1ce8"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="8" fill="url(#frame)"/>
+  <rect x="2" y="2" width="28" height="28" rx="6" fill="#121217"/>
+  <rect x="3" y="3" width="26" height="26" rx="5" fill="url(#screen)"/>
+  <path fill="#00d6ff" d="M3.3 25.7 7 24 16 28 9 29H8a5 5 0 0 1-4.7-3.3Z"/>
+  <path fill="#0576fa" d="M6 28.6 18 24 28 28 23 29H8Z"/>
+  <path fill="#a04fff" d="M14 29 29 23V24a5 5 0 0 1-5 5Z"/>
+  <path fill="#e1eeff" stroke="#61b4ff" d="M5.5 12a6.5 6.5 0 0 1 13 0v6q0 3-4.5 1-2 2-4 0-4.5 2-4.5-1Z"/>
+  <circle cx="9" cy="10" r=".95" fill="#009bff"/>
+  <circle cx="7.5" cy="12.5" r=".95" fill="#26b807"/>
+  <circle cx="9" cy="15" r=".95" fill="#ff9100"/>
+  <path d="m11 11 1.8 1.5L11 14m3.7-.5H17" fill="none" stroke="#071e63" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

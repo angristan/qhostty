@@ -46,7 +46,7 @@ int main(int argc, char** argv) {
       QStringLiteral("io.github.angristan.qhostty"));
   QIcon bundledIcon;
   for (const int size : {16, 32, 64, 128, 256, 512}) {
-    bundledIcon.addFile(QStringLiteral(":/icons/ghostty-%1.png").arg(size),
+    bundledIcon.addFile(QStringLiteral(":/icons/qhostty-%1.png").arg(size),
                         QSize(size, size));
   }
   QApplication::setWindowIcon(QIcon::fromTheme(

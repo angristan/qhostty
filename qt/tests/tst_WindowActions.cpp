@@ -113,6 +113,7 @@ class WindowActionsTest final : public QObject {
   void resizeOverlay();
   void splitAppearance();
   void halvesOnlyTheSplitPane();
+  void splitHandleFadesOnHover();
   void dragPreservesSplitSurfaces();
   void visualTabOverview();
   void keepsFocusWhenBackgroundPaneCloses();
@@ -665,6 +666,31 @@ void WindowActionsTest::halvesOnlyTheSplitPane() {
   tab.equalizeSplits();
   QTRY_VERIFY(qAbs(left->width() - middle->width()) <= 1);
   QTRY_VERIFY(qAbs(left->width() - right->width()) <= 1);
+}
+
+void WindowActionsTest::splitHandleFadesOnHover() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  TerminalTab tab(&ghostty);
+  tab.resize(900, 600);
+  tab.show();
+  auto* left = tab.activeTerminal();
+  tab.newSplit(left, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  auto* handle = left->findChild<QWidget*>("qhostty-split-handle");
+  QVERIFY(handle);
+  QTRY_VERIFY(handle->isVisible());
+  auto painted = [handle] {
+    QImage image(handle->size(), QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    handle->render(&image, {}, {}, {});
+    return image.pixelColor(5, 5).alpha();
+  };
+  QTest::mouseMove(left);
+  QTRY_COMPARE(painted(), 0);
+  QTest::mouseMove(handle);
+  QTRY_VERIFY(painted() > 0);
+  QTest::mouseMove(left);
+  QTRY_COMPARE(painted(), 0);
 }
 
 void WindowActionsTest::dragPreservesSplitSurfaces() {
