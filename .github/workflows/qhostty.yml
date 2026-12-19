@@ -32,19 +32,26 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Only reuse a finished core for an exact match, never a partial key.
+      - name: Identify core inputs
+        id: inputs
+        run: |
+          inputs=$(git ls-files -s -- . ':!qt/src' ':!qt/tests' ':!qt/resources' | git hash-object --stdin)
+          echo "key=qhostty-core-$ImageVersion-$inputs" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Ghostty core
+        id: core
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/qt/ghostty
+          key: ${{ steps.inputs.outputs.key }}
+
       - name: Install Zig
+        if: steps.core.outputs.cache-hit != 'true'
         uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: 0.17.1
           use-cache: false
-
-      # setup-zig clears the entire cache when it grows past 2 GiB.
-      # Keep one snapshot per core revision, not one per workflow run.
-      - name: Cache Ghostty core
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .zig-cache
-          key: qhostty-zig-0.17.1-${{ hashFiles('build.zig*', 'src/**', 'pkg/**', 'include/**', 'vendor/**', 'qt/cmake/Ghostty.cmake') }}
 
       - name: Install Qt
         uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # v4
@@ -76,12 +83,10 @@ jobs:
           version=$(awk -F'"' '/^    \.version =/ {print $2; exit}' build.zig.zon)
           cmake -S qt -B build/qt -G Ninja -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DBUILD_TESTING=ON \
+            -DQHOSTTY_PREBUILT_CORE=${{ steps.core.outputs.cache-hit == 'true' }} \
             -DQHOSTTY_BUNDLE_RESOURCES=ON "-DQHOSTTY_ZIG_FLAGS=-Dversion-string=${version}-ci"
 
       - name: Build
-        env:
-          ZIG_GLOBAL_CACHE_DIR: ${{ github.workspace }}/.zig-cache
-          ZIG_LOCAL_CACHE_DIR: ${{ github.workspace }}/.zig-cache
         run: |
           ccache --zero-stats
           cmake --build build/qt --parallel "$(nproc)"
