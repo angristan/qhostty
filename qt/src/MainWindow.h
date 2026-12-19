@@ -65,6 +65,7 @@ class MainWindow final : public QMainWindow {
   void connectTab(TerminalTab* tab);
   void setTitleOverride(const QString& title);
   void updateTabTitle(TerminalTab* tab, const QString& title);
+  void setFrameless(bool frameless);
   void updateTabBarVisibility();
   void toggleTabOverview();
   void hideTabOverview();
@@ -79,5 +80,6 @@ class MainWindow final : public QMainWindow {
   QString m_titleOverride;
   TabBarVisibility m_tabBarVisibility = TabBarVisibility::Auto;
   QPointer<CommandPalette> m_commandPalette;
+  bool m_frameless = false;
   bool m_quickTerminalAutohide = false;
 };

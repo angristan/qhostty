@@ -78,6 +78,18 @@ MainWindow::MainWindow(GhosttyApp* app,
   layout->addWidget(m_overview, 1);
   setCentralWidget(central);
   resize(1000, 650);
+  if (!isQuickTerminal()) {
+    const char* fullscreen = nullptr;
+    bool maximize = false;
+    const auto config = m_app->config();
+    ghostty_config_get(config, &fullscreen, "fullscreen", sizeof("fullscreen") - 1);
+    ghostty_config_get(config, &maximize, "maximize", sizeof("maximize") - 1);
+    if (fullscreen && std::strcmp(fullscreen, "false") != 0) {
+      setWindowState(Qt::WindowFullScreen);
+    } else if (maximize) {
+      setWindowState(Qt::WindowMaximized);
+    }
+  }
 
   m_overview->hide();
   m_overview->setObjectName(QStringLiteral("qhostty-tab-overview"));
@@ -185,7 +197,28 @@ void MainWindow::applyConfig(ghostty_config_t config) {
   } else {
     m_tabBarVisibility = TabBarVisibility::Auto;
   }
+  if (!isQuickTerminal() && config &&
+      ghostty_config_get(config, &value, "window-decoration",
+                         sizeof("window-decoration") - 1)) {
+    const bool frameless = value && std::strcmp(value, "none") == 0;
+    if (frameless != m_frameless) {
+      m_frameless = frameless;
+      setFrameless(frameless);
+    }
+  }
   updateTabBarVisibility();
+}
+
+void MainWindow::setFrameless(bool frameless) {
+  const bool wasVisible = isVisible();
+  const QRect previousGeometry = geometry();
+  const Qt::WindowStates previousState = windowState();
+  setWindowFlag(Qt::FramelessWindowHint, frameless);
+  setGeometry(previousGeometry);
+  setWindowState(previousState);
+  if (wasVisible) {
+    show();
+  }
 }
 
 int MainWindow::addTab(const ghostty_surface_config_s* baseConfig) {
@@ -286,16 +319,7 @@ std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
       toggleCommandPalette(source);
       return true;
     case GHOSTTY_ACTION_TOGGLE_WINDOW_DECORATIONS: {
-      const bool wasVisible = isVisible();
-      const QRect previousGeometry = geometry();
-      const Qt::WindowStates previousState = windowState();
-      const bool frameless = windowFlags().testFlag(Qt::FramelessWindowHint);
-      setWindowFlag(Qt::FramelessWindowHint, !frameless);
-      setGeometry(previousGeometry);
-      setWindowState(previousState);
-      if (wasVisible) {
-        show();
-      }
+      setFrameless(!windowFlags().testFlag(Qt::FramelessWindowHint));
       return true;
     }
     case GHOSTTY_ACTION_TOGGLE_VISIBILITY:
