@@ -12,6 +12,9 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QDBusServiceWatcher>
 #include <QDebug>
 #include <QDesktopServices>
 #include <QDialog>
@@ -32,6 +35,9 @@
 #include <optional>
 
 namespace {
+const QString notificationService = QStringLiteral("org.freedesktop.Notifications");
+const QString notificationPath = QStringLiteral("/org/freedesktop/Notifications");
+
 ghostty_config_t loadConfig() {
   ghostty_config_t config = ghostty_config_new();
   if (config == nullptr) {
@@ -129,6 +135,17 @@ ActivationOptions parseActivation(const QStringList& arguments,
 
 GhosttyApp::GhosttyApp(QObject* parent)
     : QObject(parent), m_quitTimer(new QTimer(this)) {
+  auto bus = QDBusConnection::sessionBus();
+  bus.connect(notificationService, notificationPath, notificationService,
+              QStringLiteral("ActionInvoked"), this,
+              SLOT(notificationActivated(uint,QString)));
+  bus.connect(notificationService, notificationPath, notificationService,
+              QStringLiteral("NotificationClosed"), this,
+              SLOT(notificationClosed(uint,uint)));
+  auto* watcher = new QDBusServiceWatcher(
+      notificationService, bus, QDBusServiceWatcher::WatchForOwnerChange, this);
+  connect(watcher, &QDBusServiceWatcher::serviceOwnerChanged, this,
+          [this] { m_notifications.clear(); });
   m_quitTimer->setSingleShot(true);
   connect(m_quitTimer, &QTimer::timeout, this, [this]() {
     if (m_quitDelayRemainingNs > m_quitTimerChunkNs) {
@@ -536,7 +553,7 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
     case GHOSTTY_ACTION_DESKTOP_NOTIFICATION: {
       const auto& notification = action.action.desktop_notification;
       sendNotification(QString::fromUtf8(notification.title),
-                       QString::fromUtf8(notification.body));
+                       QString::fromUtf8(notification.body), widget);
       return true;
     }
     case GHOSTTY_ACTION_OPEN_CONFIG: {
@@ -610,16 +627,47 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
   }
 }
 
-void GhosttyApp::sendNotification(const QString& title, const QString& body) {
+void GhosttyApp::sendNotification(const QString& title, const QString& body,
+                                  TerminalWidget* source) {
   QDBusMessage message = QDBusMessage::createMethodCall(
-      QStringLiteral("org.freedesktop.Notifications"),
-      QStringLiteral("/org/freedesktop/Notifications"),
-      QStringLiteral("org.freedesktop.Notifications"),
+      notificationService, notificationPath, notificationService,
       QStringLiteral("Notify"));
+  QStringList actions;
+  if (source) {
+    actions << QStringLiteral("default") << tr("Show Terminal");
+  }
   message << QStringLiteral("Qhostty") << uint(0)
           << QStringLiteral("io.github.angristan.qhostty") << title << body
-          << QStringList() << QVariantMap() << -1;
-  QDBusConnection::sessionBus().asyncCall(message);
+          << actions << QVariantMap() << -1;
+  auto* call = new QDBusPendingCallWatcher(
+      QDBusConnection::sessionBus().asyncCall(message), this);
+  connect(call, &QDBusPendingCallWatcher::finished, this,
+          [this, source = QPointer<TerminalWidget>(source)](auto* result) {
+            QDBusPendingReply<uint> reply = *result;
+            if (source && reply.isValid()) {
+              m_notifications.insert(reply.value(), source);
+            }
+            result->deleteLater();
+          });
+}
+
+void GhosttyApp::notificationClosed(uint id, uint) {
+  m_notifications.remove(id);
+}
+
+void GhosttyApp::notificationActivated(uint id, const QString& action) {
+  if (action != QStringLiteral("default")) {
+    return;
+  }
+  auto source = m_notifications.take(id);
+  if (!source) {
+    return;
+  }
+  if (auto* window = qobject_cast<MainWindow*>(source->window())) {
+    ghostty_action_s present{};
+    present.tag = GHOSTTY_ACTION_PRESENT_TERMINAL;
+    (void)window->handleAction(source, present);
+  }
 }
 
 void GhosttyApp::scheduleQuitTimer() {

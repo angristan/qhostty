@@ -32,6 +32,8 @@ Qhostty currently provides:
 
 ## What Qt replaces
 
+Custom bell sounds (`bell-features = audio`) require Qt Multimedia at build time. System bells, attention requests, title indicators and pane borders work without it.
+
 GTK4 becomes Qt 6 Widgets: `QOpenGLWidget` displaying frames from Ghostty's EGL render thread, `QSplitter` for splits, `QTabBar` for tabs, `QMessageBox` for dialogs.
 
 Qt imports DMA-BUF frames as EGL images to avoid reading pixels back to the CPU. If export or import fails, Qt uploads RGBA pixels instead. Set `QHOSTTY_CPU_PRESENT=1` to force this fallback when troubleshooting display issues.

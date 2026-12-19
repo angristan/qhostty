@@ -46,6 +46,10 @@
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <QWindow>
+#ifdef QT_MULTIMEDIA_LIB
+#include <QAudioOutput>
+#include <QMediaPlayer>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -516,9 +520,7 @@ std::optional<bool> TerminalWidget::handleAction(
       setMouseVisible(action.action.mouse_visibility == GHOSTTY_MOUSE_VISIBLE);
       return true;
     case GHOSTTY_ACTION_RING_BELL:
-      QApplication::beep();
-      QApplication::alert(window());
-      emit bellRang();
+      ringBell();
       return true;
     case GHOSTTY_ACTION_OPEN_URL: {
       const auto& url = action.action.open_url;
@@ -632,6 +634,7 @@ std::optional<bool> TerminalWidget::handleAction(
       m_appliedConfig = applied;
       m_resizeOverlay->hide();
       updateScrollbarPalette();
+      setBellIndicators(false, false);
 
       m_focusFollowsMouse = false;
       ghostty_config_get(m_appliedConfig, &m_focusFollowsMouse,
@@ -1000,6 +1003,7 @@ void TerminalWidget::leaveEvent(QEvent* event) {
 }
 
 void TerminalWidget::focusInEvent(QFocusEvent* event) {
+  setBellIndicators(false, false);
   scheduleSurfaceFocus(true);
   emit focused();
   QOpenGLWidget::focusInEvent(event);
@@ -1489,6 +1493,59 @@ void TerminalWidget::updateProgress(
   layoutOverlays();
 }
 
+void TerminalWidget::ringBell() {
+  // Bit order of Ghostty's packed Config.BellFeatures.
+  enum : unsigned { System = 1, Audio = 2, Attention = 4, Title = 8, Border = 16 };
+  unsigned features = Attention | Title;
+  ghostty_config_get(m_appliedConfig, &features, "bell-features",
+                     std::strlen("bell-features"));
+  if (features & System) {
+    QApplication::beep();
+  }
+  if ((features & Attention) && !window()->isActiveWindow()) {
+    QApplication::alert(window());
+  }
+#ifdef QT_MULTIMEDIA_LIB
+  ghostty_config_path_s path{};
+  if ((features & Audio) &&
+      ghostty_config_get(m_appliedConfig, &path, "bell-audio-path",
+                         std::strlen("bell-audio-path"))) {
+    double volume = 0.5;
+    ghostty_config_get(m_appliedConfig, &volume, "bell-audio-volume",
+                       std::strlen("bell-audio-volume"));
+    auto* player = findChild<QMediaPlayer*>();
+    if (!player) {
+      player = new QMediaPlayer(this);
+      player->setAudioOutput(new QAudioOutput(player));
+    }
+    player->audioOutput()->setVolume(static_cast<float>(volume));
+    player->setSource(QUrl::fromLocalFile(QString::fromUtf8(path.path)));
+    player->play();
+  }
+#endif
+  if (!hasFocus()) {
+    setBellIndicators(features & Title, features & Border);
+  }
+  emit bellRang();
+}
+
+void TerminalWidget::setBellIndicators(bool title, bool border) {
+  if (border && !m_bellBorder) {
+    m_bellBorder = new QFrame(this);
+    m_bellBorder->setObjectName(QStringLiteral("qhostty-bell-border"));
+    m_bellBorder->setAttribute(Qt::WA_TransparentForMouseEvents);
+    m_bellBorder->setStyleSheet(QStringLiteral("border: 2px solid palette(highlight);"));
+    m_bellBorder->setGeometry(contentsRect());
+  }
+  if (m_bellBorder) {
+    m_bellBorder->setVisible(border);
+  }
+  if (m_bellTitle != title) {
+    m_bellTitle = title;
+    emit bellTitleChanged();
+  }
+}
+
 void TerminalWidget::commandFinished(
     const ghostty_action_command_finished_s& command) {
   const bool notifyNext = m_notifyNextCommandAction->isChecked();
@@ -1525,9 +1582,7 @@ void TerminalWidget::commandFinished(
                      "notify-on-command-finish-action",
                      std::strlen("notify-on-command-finish-action"));
   if ((configuredActions & 1U) != 0) {
-    QApplication::beep();
-    QApplication::alert(window());
-    emit bellRang();
+    ringBell();
   }
   if ((configuredActions & 2U) == 0) {
     return;
@@ -1552,7 +1607,7 @@ void TerminalWidget::commandFinished(
                            : tr("Command took %1 and exited with code %2.")
                                  .arg(elapsed)
                                  .arg(command.exit_code);
-  m_app->sendNotification(title, body);
+  m_app->sendNotification(title, body, this);
 }
 
 void TerminalWidget::updateScrollbarPalette() {
@@ -1627,6 +1682,9 @@ void TerminalWidget::layoutOverlays() {
     setContentsMargins(0, 0, scrollWidth, 0);
     syncSurfaceMetrics();
     update();
+  }
+  if (m_bellBorder) {
+    m_bellBorder->setGeometry(contentsRect());
   }
   if (m_progressBar != nullptr) {
     m_progressBar->setGeometry(0, 0, std::max(0, width() - scrollWidth), 4);

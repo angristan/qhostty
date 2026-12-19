@@ -3,6 +3,7 @@
 #include "KeyboardLayout.h"
 
 #include <QList>
+#include <QHash>
 #include <QObject>
 #include <QPointer>
 #include <QSet>
@@ -41,11 +42,16 @@ class GhosttyApp final : public QObject {
                        const QString& workingDirectory);
   void toggleQuickTerminal();
   bool performBindingAction(const QString& action);
-  void sendNotification(const QString& title, const QString& body);
+  void sendNotification(const QString& title, const QString& body,
+                        TerminalWidget* source);
   void registerWindow(MainWindow* window);
   void unregisterWindow(MainWindow* window);
   void registerSurface(TerminalWidget* widget);
   void unregisterSurface(TerminalWidget* widget);
+
+ private slots:
+  void notificationActivated(uint id, const QString& action);
+  void notificationClosed(uint id, uint reason);
 
  private:
   static void wakeupCallback(void* userdata);
@@ -87,5 +93,6 @@ class GhosttyApp final : public QObject {
   QPointer<MainWindow> m_quickTerminal;
   QPointer<QPlainTextEdit> m_diagnostics;
   QSet<TerminalWidget*> m_surfaces;
+  QHash<uint, QPointer<TerminalWidget>> m_notifications;
   std::atomic_bool m_tickQueued = false;
 };

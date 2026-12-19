@@ -36,13 +36,17 @@ QList<TerminalWidget*> TerminalTab::terminals() const {
 }
 
 QString TerminalTab::title() const {
-  if (!m_titleOverride.isEmpty()) {
-    return m_titleOverride;
+  QString text = m_titleOverride;
+  if (text.isEmpty()) {
+    text = m_active && !m_active->title().isEmpty() ? m_active->title()
+                                                    : tr("Terminal");
   }
-  if (m_active != nullptr && !m_active->title().isEmpty()) {
-    return m_active->title();
+  for (auto* pane : terminals()) {
+    if (pane->hasBellTitle()) {
+      return QStringLiteral("🔔 ") + text;
+    }
   }
-  return tr("Terminal");
+  return text;
 }
 
 void TerminalTab::setTitleOverride(const QString& title) {
@@ -238,6 +242,9 @@ bool TerminalTab::closeSurface(TerminalWidget* surface) {
   }
 
   const QList<TerminalWidget*> remaining = terminals();
+  if (surface->hasBellTitle()) {
+    emit titleChanged(title());
+  }
   if (remaining.size() == 1) {
     m_zoomed = false;
   }
@@ -356,6 +363,8 @@ bool TerminalTab::canClose() const {
 }
 
 void TerminalTab::connectTerminal(TerminalWidget* terminal) {
+  connect(terminal, &TerminalWidget::bellTitleChanged, this,
+          [this] { emit titleChanged(title()); });
   connect(terminal, &TerminalWidget::focused, this,
           [this, terminal]() { setActive(terminal); });
   connect(terminal, &TerminalWidget::titleChanged, this,
