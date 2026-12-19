@@ -5,6 +5,7 @@
 }:
 testers.runNixOSTest {
   name = "qhostty-plasma";
+  enableOCR = true;
 
   nodes.machine = {
     virtualisation = {
@@ -42,9 +43,9 @@ testers.runNixOSTest {
     machine.sleep(2)
     machine.screenshot("desktop")
     machine.send_key("meta_l")
-    machine.sleep(2)
+    machine.wait_for_text("Favorites", timeout=30)
     machine.send_chars("qhostty")
-    machine.sleep(2)
+    machine.wait_for_text("Terminal Emulator", timeout=30)
     machine.screenshot("launcher")
     machine.send_key("ret")
     machine.wait_until_succeeds("pgrep -u alice -f /bin/.*qhostty", timeout=30)
