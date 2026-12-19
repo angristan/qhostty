@@ -16,6 +16,7 @@
 #include <QDragEnterEvent>
 #include <QInputDialog>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
@@ -94,6 +95,8 @@ class WindowActionsTest final : public QObject {
  private slots:
   void paintsFirstRowAtTop();
   void configuredWindowState();
+  void cancelBulkClose();
+  void searchOverlay();
   void configurationErrors();
   void preservesBinaryClipboardData();
   void previewsMultilinePaste();
@@ -125,6 +128,76 @@ class WindowActionsTest final : public QObject {
   void keepsTabAsTerminalInput();
   void controlsTabBarVisibility();
 };
+
+void WindowActionsTest::cancelBulkClose() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.show();
+  auto* first = window.currentTab();
+  window.addTab();
+  window.addTab();
+  auto* last = window.currentTab();
+  auto* bar = window.findChild<QTabBar*>();
+  QTRY_VERIFY(last->activeTerminal()->surface());
+  QTRY_VERIFY(first->activeTerminal()->surface());
+  QTRY_VERIFY(ghostty_surface_needs_confirm_quit(
+      first->activeTerminal()->surface()));
+  int prompts = 0;
+  QTimer cancel;
+  connect(&cancel, &QTimer::timeout, &window, [&] {
+    if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+      ++prompts;
+      box->button(QMessageBox::Cancel)->click();
+    }
+  });
+  cancel.start(10);
+  ghostty_action_s action{};
+  action.tag = GHOSTTY_ACTION_CLOSE_TAB;
+  action.action.close_tab_mode = GHOSTTY_ACTION_CLOSE_TAB_MODE_OTHER;
+  QVERIFY(window.handleAction(last->activeTerminal(), action).value_or(false));
+  QCOMPARE(bar->count(), 3);
+  QCOMPARE(window.currentTab(), last);
+  QCOMPARE(prompts, 1);
+}
+
+void WindowActionsTest::searchOverlay() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.show();
+  window.activateWindow();
+  auto* terminal = window.currentTab()->activeTerminal();
+  QTRY_VERIFY(terminal->hasFocus());
+  ghostty_action_s action{};
+  action.tag = GHOSTTY_ACTION_START_SEARCH;
+  action.action.start_search.needle = "";
+  QVERIFY(terminal->handleAction(action).value_or(false));
+  auto* frame = terminal->findChild<QFrame*>("qhostty-search");
+  QVERIFY(frame);
+  auto* edit = frame->findChild<QLineEdit*>();
+  auto* count = frame->findChild<QLabel*>();
+  QVERIFY(edit && count);
+  QTRY_VERIFY(edit->hasFocus());
+  action.tag = GHOSTTY_ACTION_SEARCH_TOTAL;
+  action.action.search_total.total = 10;
+  QVERIFY(terminal->handleAction(action).value_or(false));
+  action.tag = GHOSTTY_ACTION_SEARCH_SELECTED;
+  action.action.search_selected.selected = 0;
+  QVERIFY(terminal->handleAction(action).value_or(false));
+  QCOMPARE(count->text(), QStringLiteral("1/10"));
+  action.action.search_selected.selected = 9;
+  QVERIFY(terminal->handleAction(action).value_or(false));
+  QCOMPARE(count->text(), QStringLiteral("10/10"));
+  window.resize(240, 300);
+  QTRY_VERIFY(terminal->rect().contains(frame->geometry()));
+  QVERIFY(edit->width() > 40);
+  QApplication::clipboard()->setText(QStringLiteral("café"));
+  QTest::keyClick(edit, Qt::Key_V, Qt::ControlModifier | Qt::ShiftModifier);
+  QCOMPARE(edit->text(), QStringLiteral("café"));
+  QTest::keyClick(edit, Qt::Key_Escape);
+  QTRY_VERIFY(terminal->hasFocus());
+}
 
 void WindowActionsTest::configuredWindowState() {
   QTemporaryDir root;

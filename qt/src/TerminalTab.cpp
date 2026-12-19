@@ -6,7 +6,6 @@
 
 #include <QBoxLayout>
 #include <QLabel>
-#include <QMessageBox>
 #include <QMouseEvent>
 #include <QRubberBand>
 #include <QSplitter>
@@ -370,18 +369,14 @@ bool TerminalTab::toggleZoom() {
   return true;
 }
 
-bool TerminalTab::canClose() const {
+bool TerminalTab::needsCloseConfirmation() const {
   for (TerminalWidget* terminal : terminals()) {
     if (terminal->surface() != nullptr &&
         ghostty_surface_needs_confirm_quit(terminal->surface())) {
-      const auto answer = QMessageBox::question(
-          const_cast<TerminalTab*>(this), tr("Close tab?"),
-          tr("One or more processes are still running in this tab."),
-          QMessageBox::Close | QMessageBox::Cancel, QMessageBox::Cancel);
-      return answer == QMessageBox::Close;
+      return true;
     }
   }
-  return true;
+  return false;
 }
 
 void TerminalTab::connectTerminal(TerminalWidget* terminal) {

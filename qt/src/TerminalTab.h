@@ -31,7 +31,7 @@ class TerminalTab final : public QWidget {
   bool resizeSplit(const ghostty_action_resize_split_s& resize);
   void equalizeSplits();
   bool toggleZoom();
-  bool canClose() const;
+  bool needsCloseConfirmation() const;
 
  signals:
   void titleChanged(const QString& title);

@@ -38,7 +38,7 @@ class MainWindow final : public QMainWindow {
       TerminalWidget* source,
       const ghostty_action_s& action);
   [[nodiscard]] TerminalTab* currentTab() const;
-  [[nodiscard]] bool canClose() const;
+  [[nodiscard]] bool canClose();
   [[nodiscard]] bool isQuickTerminal() const {
     return m_role == Role::QuickTerminal;
   }
@@ -61,6 +61,8 @@ class MainWindow final : public QMainWindow {
   bool ownsFocus() const;
   TerminalTab* tabFor(TerminalWidget* terminal) const;
   void closeTab(int index);
+  void closeTabs(const QList<QPointer<TerminalTab>>& tabs);
+  void removeTab(TerminalTab* tab);
   void detachTab(int index);
   void connectTab(TerminalTab* tab);
   void setTitleOverride(const QString& title);

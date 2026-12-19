@@ -22,6 +22,7 @@
 #include <QDir>
 #include <QInputMethod>
 #include <QMetaObject>
+#include <QMessageBox>
 #include <QPalette>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -473,12 +474,15 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
   switch (action.tag) {
     case GHOSTTY_ACTION_QUIT:
     case GHOSTTY_ACTION_CLOSE_ALL_WINDOWS: {
-      const QList<MainWindow*> windows = m_windows;
-      for (MainWindow* candidate : windows) {
-        if (candidate != nullptr && !candidate->canClose()) {
-          return false;
-        }
+      if (ghostty_app_needs_confirm_quit(m_app) &&
+          QMessageBox::question(
+              window, tr("Close all windows?"),
+              tr("One or more processes are still running. Close all windows?"),
+              QMessageBox::Close | QMessageBox::Cancel, QMessageBox::Cancel) !=
+              QMessageBox::Close) {
+        return false;
       }
+      const QList<MainWindow*> windows = m_windows;
       for (MainWindow* candidate : windows) {
         if (candidate != nullptr) {
           candidate->closeConfirmed();
