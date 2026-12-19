@@ -44,6 +44,7 @@ class TerminalWidget final : public QOpenGLWidget {
   [[nodiscard]] ghostty_surface_t surface() const { return m_surface; }
   [[nodiscard]] ghostty_config_t config() const { return m_appliedConfig; }
   [[nodiscard]] const QString& title() const { return m_title; }
+  [[nodiscard]] bool hasBellTitle() const { return m_bellTitle; }
   void setTitle(const QString& title);
   [[nodiscard]] const QString& workingDirectory() const {
     return m_workingDirectory;
@@ -74,6 +75,7 @@ class TerminalWidget final : public QOpenGLWidget {
   void closeRequested(TerminalWidget* widget);
   void configChanged(ghostty_config_t config);
   void bellRang();
+  void bellTitleChanged();
   void surfaceClosing();
 
  protected:
@@ -123,6 +125,8 @@ class TerminalWidget final : public QOpenGLWidget {
   void updateSearchCount();
   void updateProgress(const ghostty_action_progress_report_s& progress);
   void commandFinished(const ghostty_action_command_finished_s& command);
+  void ringBell();
+  void setBellIndicators(bool title, bool border);
   void updateScrollbar(const ghostty_action_scrollbar_s& scrollbar);
   void updateScrollbarPalette();
   void updateKeyState();
@@ -159,6 +163,8 @@ class TerminalWidget final : public QOpenGLWidget {
   QLabel* m_searchCount;
   QLabel* m_statusOverlay;
   QLabel* m_readonlyBadge;
+  QFrame* m_bellBorder = nullptr;
+  bool m_bellTitle = false;
   QLabel* m_keyStateBadge;
   QProgressBar* m_progressBar;
   QTimer* m_progressTimer;

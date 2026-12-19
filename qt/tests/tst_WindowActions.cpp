@@ -101,6 +101,7 @@ class WindowActionsTest final : public QObject {
   void navigatesWithinSplitColumn();
   void zoomRequiresMultiplePanes();
   void routesTerminalStateActions();
+  void backgroundBell();
   void calculatesQuickTerminalGeometry();
   void quickTerminalAutohide_data();
   void quickTerminalAutohide();
@@ -566,6 +567,45 @@ void WindowActionsTest::calculatesQuickTerminalGeometry() {
   settings.position = QuickTerminalSettings::Position::Center;
   QCOMPARE(settings.geometry(QRect(0, 0, 1080, 1920)),
            QRect(340, 560, 400, 800));
+}
+
+void WindowActionsTest::backgroundBell() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  TerminalTab tab(&ghostty);
+  tab.setTitleOverride(QStringLiteral("Project"));
+  tab.show();
+  tab.activateWindow();
+  auto* left = tab.activeTerminal();
+  auto* right = tab.newSplit(left, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  QTRY_VERIFY(right->hasFocus());
+
+  ghostty_action_s bell{};
+  bell.tag = GHOSTTY_ACTION_RING_BELL;
+  QVERIFY(right->handleAction(bell).value_or(false));
+  QCOMPARE(tab.title(), QStringLiteral("Project"));
+  auto config = configFromText("bell-features = title,border,no-system\n");
+  QVERIFY(config);
+  ghostty_action_s change{};
+  change.tag = GHOSTTY_ACTION_CONFIG_CHANGE;
+  change.action.config_change.config = config;
+  QVERIFY(left->handleAction(change).value_or(false));
+  ghostty_config_free(config);
+  QVERIFY(left->handleAction(bell).value_or(false));
+  auto* border = left->findChild<QFrame*>(QStringLiteral("qhostty-bell-border"));
+  QVERIFY(border && border->isVisible());
+  QCOMPARE(tab.title(), QStringLiteral("🔔 Project"));
+  QVERIFY(tab.present(left));
+  QTRY_VERIFY(border->isHidden());
+  QCOMPARE(tab.title(), QStringLiteral("Project"));
+
+  config = configFromText("bell-features = no-title,no-border\n");
+  QVERIFY(config);
+  change.action.config_change.config = config;
+  QVERIFY(right->handleAction(change).value_or(false));
+  ghostty_config_free(config);
+  QVERIFY(right->handleAction(bell).value_or(false));
+  QCOMPARE(tab.title(), QStringLiteral("Project"));
 }
 
 void WindowActionsTest::routesTerminalStateActions() {

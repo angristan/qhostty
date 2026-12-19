@@ -13,6 +13,7 @@ pkg_check_modules(KEYBOARD REQUIRED IMPORTED_TARGET wayland-client xkbcommon-x11
 find_package(LayerShellQt QUIET)
 find_package(KF6WindowSystem QUIET)
 find_package(KF6GlobalAccel QUIET)
+find_package(Qt6Multimedia QUIET)
 if(Qt6_VERSION VERSION_GREATER_EQUAL 6.10)
   find_package(Qt6WaylandClientPrivate QUIET)
 elseif(Qt6_VERSION VERSION_GREATER_EQUAL 6.8)
@@ -66,6 +67,9 @@ target_link_libraries(qhostty_frontend PUBLIC
   PRIVATE PkgConfig::XKB
   PkgConfig::KEYBOARD
 )
+if(TARGET Qt6::Multimedia)
+  target_link_libraries(qhostty_frontend PRIVATE Qt6::Multimedia)
+endif()
 if(TARGET Qt6::WaylandClientPrivate)
   target_link_libraries(qhostty_frontend PRIVATE Qt6::WaylandClientPrivate)
   target_compile_definitions(qhostty_frontend PRIVATE
