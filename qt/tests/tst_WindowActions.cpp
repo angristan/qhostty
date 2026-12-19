@@ -8,13 +8,16 @@
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
 
+#include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
 #include <QDialog>
 #include <QInputDialog>
 #include <QLabel>
+#include <QListWidget>
 #include <QMenu>
+#include <QMessageBox>
 #include <QMimeData>
 #include <QPlainTextEdit>
 #include <QPointer>
@@ -97,6 +100,8 @@ class WindowActionsTest final : public QObject {
   void promptWindowTitle();
   void resizeWindowRequest();
   void halvesOnlyTheSplitPane();
+  void dragPreservesSplitSurfaces();
+  void visualTabOverview();
   void keepsFocusWhenBackgroundPaneCloses();
   void navigatesWithinSplitColumn();
   void zoomRequiresMultiplePanes();
@@ -346,6 +351,109 @@ void WindowActionsTest::halvesOnlyTheSplitPane() {
   tab.equalizeSplits();
   QTRY_VERIFY(qAbs(left->width() - middle->width()) <= 1);
   QTRY_VERIFY(qAbs(left->width() - right->width()) <= 1);
+}
+
+void WindowActionsTest::dragPreservesSplitSurfaces() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  TerminalTab tab(&ghostty);
+  tab.resize(900, 600);
+  tab.show();
+  tab.activateWindow();
+  auto* left = tab.activeTerminal();
+  auto* handle = left->findChild<QWidget*>("qhostty-split-handle");
+  QVERIFY(handle);
+  QVERIFY(!handle->isVisible());
+  auto* right = tab.newSplit(left, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  QTRY_VERIFY(handle->isVisible() && right->hasFocus());
+  const auto leftSurface = left->surface();
+  const auto rightSurface = right->surface();
+  QVERIFY(leftSurface && rightSurface);
+  auto drag = [&](QPoint destination) {
+    QTest::mousePress(handle, Qt::LeftButton);
+    const QPoint end = handle->mapFromGlobal(right->mapToGlobal(destination));
+    QTest::mouseMove(handle, end);
+    QTest::mouseRelease(handle, Qt::LeftButton, Qt::NoModifier, end);
+  };
+  drag(QPoint(right->width() / 2, right->height() - 10));
+  QTRY_VERIFY(left->width() == tab.width() && left->y() > right->y());
+  drag(QPoint(10, right->height() / 2));
+  QTRY_VERIFY(left->height() == tab.height() && left->x() < right->x());
+  QCOMPARE(tab.terminals().size(), 2);
+  QCOMPARE(left->surface(), leftSurface);
+  QCOMPARE(right->surface(), rightSurface);
+  QTRY_VERIFY(right->hasFocus());
+  auto configure = [left](const QByteArray& text) {
+    auto config = configFromText(text);
+    QVERIFY(config);
+    ghostty_action_s action{};
+    action.tag = GHOSTTY_ACTION_CONFIG_CHANGE;
+    action.action.config_change.config = config;
+    QVERIFY(left->handleAction(action).value_or(false));
+    ghostty_config_free(config);
+  };
+  configure("drag-handle = never\n");
+  QVERIFY(!handle->isVisible());
+  configure("drag-handle = auto\n");
+  QVERIFY(handle->isVisible());
+  QVERIFY(tab.closeSurface(right));
+  QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+  QTRY_VERIFY(left->isVisible());
+  QTRY_VERIFY(!handle->isVisible());
+  configure("drag-handle = always\n");
+  QVERIFY(handle->isVisible());
+}
+
+void WindowActionsTest::visualTabOverview() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.show();
+  window.activateWindow();
+  auto* first = window.currentTab();
+  window.addTab();
+  auto* second = window.currentTab();
+  QTRY_VERIFY(second->activeTerminal()->hasFocus());
+  ghostty_action_s action{};
+  action.tag = GHOSTTY_ACTION_TOGGLE_TAB_OVERVIEW;
+  // Don't block the test if the action opens a synchronous popup menu.
+  QTimer::singleShot(0, &window, [] {
+    if (auto* popup = QApplication::activePopupWidget()) popup->close();
+  });
+  QVERIFY(window.handleAction(second->activeTerminal(), action).value_or(false));
+  auto* grid = window.findChild<QListWidget*>("qhostty-tab-overview");
+  QVERIFY(grid && grid->isVisible());
+  QCOMPARE(grid->count(), 2);
+  QCOMPARE(grid->currentRow(), 1);
+  QVERIFY(!grid->item(0)->icon().isNull());
+  QTest::keyClick(grid, Qt::Key_Left);
+  QTest::keyClick(grid, Qt::Key_Return);
+  QTRY_COMPARE(window.currentTab(), first);
+  QTRY_VERIFY(first->activeTerminal()->hasFocus());
+  QVERIFY(window.handleAction(first->activeTerminal(), action).value_or(false));
+  QTest::keyClick(grid, Qt::Key_Right);
+  QTest::keyClick(grid, Qt::Key_Escape);
+  QVERIFY(!grid->isVisible());
+  QCOMPARE(window.currentTab(), first);
+  QTRY_VERIFY(first->activeTerminal()->hasFocus());
+  QVERIFY(window.handleAction(first->activeTerminal(), action).value_or(false));
+  QTest::mouseClick(grid->viewport(), Qt::LeftButton, Qt::NoModifier,
+                    grid->visualItemRect(grid->item(1)).center());
+  QTRY_COMPARE(window.currentTab(), second);
+  QVERIFY(window.handleAction(second->activeTerminal(), action).value_or(false));
+  // The shell may already be running when we close its background tab.
+  QTimer::singleShot(0, &window, [] {
+    auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+    if (box) {
+      box->button(QMessageBox::Close)->click();
+    }
+  });
+  QVERIFY(first->closeSurface(first->activeTerminal()));
+  QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+  QCOMPARE(window.findChild<QTabBar*>()->count(), 1);
+  QVERIFY(!grid->isVisible());
+  QCOMPARE(window.currentTab(), second);
+  QTRY_VERIFY(second->activeTerminal()->hasFocus());
 }
 
 void WindowActionsTest::keepsFocusWhenBackgroundPaneCloses() {

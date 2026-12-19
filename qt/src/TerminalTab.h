@@ -6,6 +6,7 @@
 
 class GhosttyApp;
 class QBoxLayout;
+class QRubberBand;
 class QSplitter;
 class TerminalWidget;
 
@@ -38,6 +39,11 @@ class TerminalTab final : public QWidget {
   void configChanged(ghostty_config_t config);
 
  private:
+  bool eventFilter(QObject* watched, QEvent* event) override;
+  void updateHandles();
+  void dragSplit(TerminalWidget* source, QPoint position, bool drop);
+  void insertSplit(TerminalWidget* terminal, TerminalWidget* source,
+                   ghostty_action_split_direction_e direction);
   void connectTerminal(TerminalWidget* terminal);
   void setActive(TerminalWidget* terminal);
   void collapseSplitter(QSplitter* splitter);
@@ -46,6 +52,7 @@ class TerminalTab final : public QWidget {
 
   GhosttyApp* m_app;
   QBoxLayout* m_layout;
+  QRubberBand* m_dropPreview;
   TerminalWidget* m_active = nullptr;
   QString m_titleOverride;
   bool m_zoomed = false;
