@@ -120,6 +120,17 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
   m_statusOverlay->setWordWrap(true);
   m_statusOverlay->hide();
 
+  m_resizeOverlay = new QLabel(this);
+  m_resizeOverlay->setObjectName(QStringLiteral("qhostty-resize"));
+  m_resizeOverlay->setAttribute(Qt::WA_TransparentForMouseEvents);
+  m_resizeOverlay->setStyleSheet(QStringLiteral(
+      "background-color: #202124; color: white; border: 1px solid #808080;"
+      "padding: 4px 8px; border-radius: 5px;"));
+  m_resizeOverlay->hide();
+  m_resizeTimer = new QTimer(this);
+  m_resizeTimer->setSingleShot(true);
+  connect(m_resizeTimer, &QTimer::timeout, m_resizeOverlay, &QLabel::hide);
+
   m_readonlyBadge = new QLabel(tr("Read-only"), this);
   m_readonlyBadge->setObjectName(QStringLiteral("qhostty-readonly"));
   m_readonlyBadge->setFrameShape(QFrame::StyledPanel);
@@ -617,6 +628,7 @@ std::optional<bool> TerminalWidget::handleAction(
         ghostty_config_free(m_appliedConfig);
       }
       m_appliedConfig = applied;
+      m_resizeOverlay->hide();
       updateScrollbarPalette();
 
       m_focusFollowsMouse = false;
@@ -766,6 +778,40 @@ void TerminalWidget::resizeGL(int, int) {
 void TerminalWidget::resizeEvent(QResizeEvent* event) {
   QOpenGLWidget::resizeEvent(event);
   layoutOverlays();
+  if (m_surface) {
+    showResizeOverlay(!event->oldSize().isValid());
+  }
+}
+
+void TerminalWidget::showResizeOverlay(bool initial) {
+  const char* mode = "after-first";
+  ghostty_config_get(m_appliedConfig, &mode, "resize-overlay",
+                     std::strlen("resize-overlay"));
+  if (std::strcmp(mode, "never") == 0 ||
+      (initial && std::strcmp(mode, "always") != 0)) {
+    return;
+  }
+
+  const char* position = "center";
+  uint64_t duration = 750000000;
+  ghostty_config_get(m_appliedConfig, &position, "resize-overlay-position",
+                     std::strlen("resize-overlay-position"));
+  ghostty_config_get(m_appliedConfig, &duration, "resize-overlay-duration",
+                     std::strlen("resize-overlay-duration"));
+  const auto grid = ghostty_surface_size(m_surface);
+  m_resizeOverlay->setText(
+      QStringLiteral("%1 x %2").arg(grid.columns).arg(grid.rows));
+  m_resizeOverlay->adjustSize();
+  const QByteArrayView pos(position);
+  const int dx = std::max(0, contentsRect().width() - m_resizeOverlay->width());
+  const int dy = std::max(0, height() - m_resizeOverlay->height());
+  const int x = pos.endsWith("left") ? 0 : pos.endsWith("right") ? dx : dx / 2;
+  const int y = pos.startsWith("top") ? 0 : pos.startsWith("bottom") ? dy : dy / 2;
+  m_resizeOverlay->move(x, y);
+  m_resizeOverlay->raise();
+  m_resizeOverlay->show();
+  m_resizeTimer->start(static_cast<int>(std::min<uint64_t>(
+      duration / 1000000, std::numeric_limits<int>::max())));
 }
 
 void TerminalWidget::keyPressEvent(QKeyEvent* event) {
