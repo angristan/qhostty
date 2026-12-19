@@ -205,3 +205,6 @@ endforeach()
 install(FILES resources/icons/qhostty.svg
   DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps"
   RENAME "${QHOSTTY_APP_ID}.svg")
+
+set(CPACK_SYSTEM_NAME "${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
+include(CPack)
