@@ -1,20 +1,32 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64">
   <title>Qhostty</title>
   <defs>
-    <linearGradient id="tile" x2="0" y2="1">
-      <stop stop-color="#293958"/>
-      <stop offset="1" stop-color="#10172e"/>
+    <linearGradient id="frame" x2="0" y2="1">
+      <stop stop-color="#f6f8fc"/>
+      <stop offset=".09" stop-color="#c5cbd4"/>
+      <stop offset=".42" stop-color="#eef1f6"/>
+      <stop offset=".78" stop-color="#b6bec9"/>
+      <stop offset=".96" stop-color="#e0e5ec"/>
+      <stop offset="1" stop-color="#9ca5b1"/>
     </linearGradient>
-    <linearGradient id="q" x1="0.1" y1="0" x2="0.85" y2="1">
-      <stop stop-color="#82ffe2"/>
-      <stop offset="0.48" stop-color="#36dedf"/>
-      <stop offset="1" stop-color="#519aff"/>
+    <linearGradient id="screen" x2="0" y2="1">
+      <stop stop-color="#191d22"/>
+      <stop offset=".55" stop-color="#262b31"/>
+      <stop offset="1" stop-color="#161a20"/>
     </linearGradient>
   </defs>
-  <rect x="2" y="3" width="60" height="60" rx="14" fill="#060c22" opacity=".3"/>
-  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#tile)"/>
-  <rect x="2.5" y="2.5" width="59" height="59" rx="13.5" fill="none" stroke="#fff" stroke-opacity=".14"/>
-  <path fill="url(#q)" fill-rule="evenodd"
-        d="M31 9a22 22 0 0 1 17.9 34.8l7.6 7.6-5.1 5.1-7.6-7.6A22 22 0 1 1 31 9Zm0 7a15 15 0 1 0 0 30 15 15 0 1 0 0-30Z"/>
-  <path d="m24 25 6 6-6 6m8 0h7" fill="none" stroke="white" stroke-width="4" stroke-linejoin="round"/>
+  <rect x="2" y="2" width="60" height="60" rx="10" fill="url(#frame)" stroke="#626c79" stroke-width=".5"/>
+  <rect x="2.6" y="2.6" width="58.8" height="58.8" rx="9.4" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width=".5"/>
+  <rect x="5.5" y="5.5" width="53" height="53" rx="6.5" fill="url(#screen)" stroke="#0c0f13"/>
+
+  <!-- Plasma mountains follow the lower corners of the screen. -->
+  <path fill="#00cdea" d="M6 51.5 12 49 30 56 24 58H12a6 6 0 0 1-6-6Z"/>
+  <path fill="#087af5" d="M12 58 38 48.5 54 54 47 58Z"/>
+  <path fill="#9852f5" d="M31 58 58 47.5V52a6 6 0 0 1-6 6Z"/>
+
+  <path fill="#fff" d="M14 27a18 18 0 0 1 36 0v13a6.5 6.5 0 0 1-12 3 7.5 7.5 0 0 1-12 0 6.5 6.5 0 0 1-12-3Z"/>
+  <circle cx="23" cy="21" r="2.1" fill="#009bff"/>
+  <circle cx="19" cy="26" r="2.1" fill="#38b608"/>
+  <circle cx="23" cy="31" r="2.1" fill="#ff8200"/>
+  <path d="m28 22 5 4-5 4m9-1h8" fill="none" stroke="#171b20" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
