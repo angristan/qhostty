@@ -4,7 +4,7 @@ Qhostty is an experimental native Qt 6 frontend for the [Ghostty](https://ghostt
 
 ## GTK vs Qt on KDE Plasma
 
-Compare the tabs and context menus in dark mode, then the split panes with Vim and the same color palette. Select a screenshot to view it at full size.
+Both windows show the same Bash script in Vim and its output in the adjacent pane on a Plasma desktop with Breeze Dark. Select a screenshot to view it at full size.
 
 <table>
   <tr>
@@ -12,12 +12,8 @@ Compare the tabs and context menus in dark mode, then the split panes with Vim a
     <th>Qhostty · Qt 6</th>
   </tr>
   <tr>
-    <td><a href="docs/screenshots/ghostty-gtk.png"><img src="docs/screenshots/ghostty-gtk.png" alt="Ghostty’s GTK tabs and context menu on a dark Plasma desktop"></a></td>
-    <td><a href="docs/screenshots/qhostty-qt.png"><img src="docs/screenshots/qhostty-qt.png" alt="Qhostty’s Qt tabs and context menu on the same dark Plasma desktop"></a></td>
-  </tr>
-  <tr>
-    <td><a href="docs/screenshots/ghostty-gtk-splits.png"><img src="docs/screenshots/ghostty-gtk-splits.png" alt="Ghostty GTK on KWin Wayland with Vim and a color palette in two panes"></a></td>
-    <td><a href="docs/screenshots/qhostty-qt-splits.png"><img src="docs/screenshots/qhostty-qt-splits.png" alt="Qhostty on KWin Wayland with the same Vim session and palette in Qt split panes"></a></td>
+    <td><a href="docs/screenshots/ghostty-gtk.png"><img src="docs/screenshots/ghostty-gtk.png" alt="Ghostty GTK on KWin Wayland with Vim and a color palette in two panes"></a></td>
+    <td><a href="docs/screenshots/qhostty-qt.png"><img src="docs/screenshots/qhostty-qt.png" alt="Qhostty on KWin Wayland with the same Vim session and palette in Qt split panes"></a></td>
   </tr>
 </table>
 
