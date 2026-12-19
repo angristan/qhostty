@@ -77,6 +77,7 @@ class MainWindow final : public QMainWindow {
   QListWidget* m_overview;
   Role m_role;
   QString m_titleOverride;
+  bool m_appendTabs = false;
   TabBarVisibility m_tabBarVisibility = TabBarVisibility::Auto;
   QPointer<CommandPalette> m_commandPalette;
   bool m_quickTerminalAutohide = false;
