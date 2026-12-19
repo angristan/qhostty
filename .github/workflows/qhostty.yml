@@ -25,6 +25,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 256M
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,6 +36,15 @@ jobs:
         uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: 0.17.1
+          use-cache: false
+
+      # setup-zig clears the entire cache when it grows past 2 GiB.
+      # Keep one snapshot per core revision, not one per workflow run.
+      - name: Cache Ghostty core
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .zig-cache
+          key: qhostty-zig-0.17.1-${{ hashFiles('build.zig*', 'src/**', 'pkg/**', 'include/**', 'vendor/**', 'qt/cmake/Ghostty.cmake') }}
 
       - name: Install Qt
         uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # v4
@@ -45,17 +57,35 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
-            appstream cmake desktop-file-utils ncurses-bin libfontconfig-dev libfreetype-dev \
+            appstream ccache cmake desktop-file-utils ncurses-bin libfontconfig-dev libfreetype-dev \
             libegl-dev libegl-mesa0 libgl1-mesa-dri libgl-dev libharfbuzz-dev \
             libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev x11proto-dev \
             xkb-data pkg-config ninja-build \
             libopengl-dev libxcb-cursor0 xauth xvfb
 
+      - name: Cache Qt objects
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: qhostty-ccache-${{ hashFiles('qt/**', 'include/ghostty.h') }}
+          restore-keys: qhostty-ccache-
+
       - name: Configure
-        run: cmake -S qt -B build/qt -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DQHOSTTY_BUNDLE_RESOURCES=ON
+        run: |
+          # Don't invalidate the core with a new Git SHA on every Qt-only change.
+          version=$(awk -F'"' '/^    \.version =/ {print $2; exit}' build.zig.zon)
+          cmake -S qt -B build/qt -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DBUILD_TESTING=ON \
+            -DQHOSTTY_BUNDLE_RESOURCES=ON "-DQHOSTTY_ZIG_FLAGS=-Dversion-string=${version}-ci"
 
       - name: Build
-        run: cmake --build build/qt --parallel 2
+        env:
+          ZIG_GLOBAL_CACHE_DIR: ${{ github.workspace }}/.zig-cache
+          ZIG_LOCAL_CACHE_DIR: ${{ github.workspace }}/.zig-cache
+        run: |
+          ccache --zero-stats
+          cmake --build build/qt --parallel "$(nproc)"
+          ccache --show-stats
 
       - name: Test
         run: xvfb-run -a ctest --test-dir build/qt --output-on-failure
