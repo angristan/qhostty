@@ -4,15 +4,15 @@ Qhostty is an experimental native Qt 6 frontend for the [Ghostty](https://ghostt
 
 ## Qt vs GTK on KDE Plasma
 
-Both frontends show the same Bash script in Vim and its output in the adjacent pane, using Breeze Dark on KDE Plasma.
+Both frontends show the same Bash script in Vim and its output in the adjacent pane. Compare the tab bars and right-click menus on KDE Plasma with Breeze Dark.
 
 **Qhostty · Qt 6**
 
-![Qhostty with Vim and a color palette in Qt split panes](docs/screenshots/qhostty-qt.png)
+![Qhostty with three compact Qt tabs and a right-click menu beside the color palette](docs/screenshots/qhostty-qt.png)
 
 **Ghostty · GTK**
 
-![Ghostty with the same Vim session and palette in GTK split panes](docs/screenshots/ghostty-gtk.png)
+![Ghostty with three equal-width GTK tabs and a right-click menu beside the same palette](docs/screenshots/ghostty-gtk.png)
 
 Qhostty currently provides:
 
