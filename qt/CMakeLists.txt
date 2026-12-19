@@ -20,6 +20,7 @@ elseif(Qt6_VERSION VERSION_GREATER_EQUAL 6.8)
   find_package(Qt6WaylandClient QUIET)
 endif()
 
+include(GNUInstallDirs)
 include(cmake/Ghostty.cmake)
 
 qt_add_library(qhostty_frontend STATIC
@@ -97,10 +98,12 @@ qt_add_executable(qhostty
 )
 target_compile_options(qhostty PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(qhostty PRIVATE qhostty_frontend)
+file(RELATIVE_PATH QHOSTTY_LIBDIR "${CMAKE_INSTALL_FULL_BINDIR}"
+  "${CMAKE_INSTALL_FULL_LIBDIR}/qhostty")
 set_target_properties(qhostty PROPERTIES
   OUTPUT_NAME qhostty
   BUILD_RPATH "${GHOSTTY_PREFIX}/lib"
-  INSTALL_RPATH "$ORIGIN/../lib/qhostty"
+  INSTALL_RPATH "$ORIGIN/${QHOSTTY_LIBDIR}"
 )
 
 include(CTest)
@@ -180,7 +183,6 @@ if(BUILD_TESTING)
   add_test(NAME qhostty_single_instance COMMAND qhostty_single_instance_test)
 endif()
 
-include(GNUInstallDirs)
 set(QHOSTTY_APP_ID "io.github.angristan.qhostty")
 
 install(TARGETS qhostty RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")

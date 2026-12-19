@@ -136,6 +136,8 @@
 
             ghostty = ghostty-releasefast;
             default = ghostty;
+          } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            qhostty = pkgs.callPackage ./nix/qhostty.nix {};
           })
         )
       ];
@@ -173,6 +175,10 @@
       import ./nix/tests.nix {
         inherit home-manager nixpkgs self;
         inherit (pkgs.stdenv.hostPlatform) system;
+      } // lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
+        qhostty-plasma = pkgs.callPackage ./nix/qhostty-plasma.nix {
+          inherit (self.packages.x86_64-linux) qhostty;
+        };
       });
 
     overlays = {

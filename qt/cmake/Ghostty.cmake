@@ -15,8 +15,17 @@ set(GHOSTTY_HEADER "${GHOSTTY_PREFIX}/include/ghostty.h")
 
 file(MAKE_DIRECTORY "${GHOSTTY_PREFIX}/include")
 
+option(QHOSTTY_BUNDLE_RESOURCES "Install Ghostty terminal resources alongside Qhostty" OFF)
+set(QHOSTTY_ZIG_FLAGS "" CACHE STRING "Additional arguments to zig build")
+if(QHOSTTY_BUNDLE_RESOURCES)
+  list(APPEND QHOSTTY_ZIG_FLAGS install install-runtime-resources)
+  install(DIRECTORY "${GHOSTTY_PREFIX}/share/ghostty" "${GHOSTTY_PREFIX}/share/terminfo"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}")
+endif()
+
 add_custom_target(qhostty_libghostty
   COMMAND "${ZIG_EXECUTABLE}" build
+    ${QHOSTTY_ZIG_FLAGS}
     -Demit-lib-vt=false
     -Dapp-runtime=none
     -Drenderer=opengl

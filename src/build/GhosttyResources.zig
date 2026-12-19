@@ -119,6 +119,10 @@ pub fn init(b: *std.Build, cfg: *const Config, deps: *const SharedDeps) !Ghostty
         }
     }
 
+    // Embedded frontends need the terminal data, not GTK launchers or icons.
+    const runtime = b.step("install-runtime-resources", "Install terminfo, shell integration and themes");
+    for (steps.items) |step| runtime.dependOn(step);
+
     // Fish shell completions
     {
         const run = b.addRunArtifact(build_data_exe);

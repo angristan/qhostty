@@ -42,6 +42,32 @@ libadwaita is dropped rather than reimplemented. Its widgets become plain Qt one
 
 The optional KDE Frameworks packages cover only what Qt has no portable API for: quick-terminal placement and layering (LayerShellQt), the quick-terminal slide effect and X11 window state (KF6WindowSystem), and global shortcuts (KF6GlobalAccel). Kirigami is not used.
 
+## NixOS
+
+Run the Qt frontend without installing it:
+
+```sh
+nix run github:angristan/qhostty#qhostty
+```
+
+The explicit `#qhostty` matters: the default output remains GTK Ghostty.
+For a declarative install, add `inputs.qhostty.url = "github:angristan/qhostty";`
+to your flake and include this in a NixOS module with access to that input:
+
+```nix
+environment.systemPackages = [
+  inputs.qhostty.packages.${pkgs.stdenv.hostPlatform.system}.qhostty
+];
+```
+
+The package includes the KDE integrations, Qt Multimedia, themes, shell
+integration and terminfo. Its resources are private so it can be installed
+alongside GTK Ghostty. Both frontends read the same Ghostty configuration.
+
+On Plasma, launch **Qhostty** from Kickoff or KRunner. Dolphin offers **Open
+Qhostty Here** on directories. To use Dolphin's built-in terminal action too,
+choose Qhostty as the terminal emulator in **System Settings → Default Applications**.
+
 ## Build
 
 Requirements: Zig 0.17, CMake 3.25 or newer, Ninja, Qt 6.5 or newer with Core, DBus, Gui, Network, Widgets, OpenGL, and OpenGLWidgets, Fontconfig, pkg-config, libxkbcommon (including X11), wayland-client, X11 protocol headers, a C++20 compiler, and OpenGL 4.3 with EGL.
@@ -73,9 +99,11 @@ Install into a staging directory:
 DESTDIR="$PWD/pkgroot" cmake --install build/qt-release --prefix /usr
 ```
 
-The installed executable uses a private `libghostty.so` under `lib/qhostty`.
+The installed executable loads a private `libghostty.so` from the configured library directory under `qhostty/`. For a self-contained prefix, configure with `-DQHOSTTY_BUNDLE_RESOURCES=ON` and install ncurses tools (`tic` and `infotocap`) before building. Otherwise, supply Ghostty terminfo, themes and shell integration separately.
 
 ## Validation
+
+On x86_64 Linux with KVM, `nix build .#checks.x86_64-linux.qhostty-plasma` boots a clean Plasma Wayland VM without GTK Ghostty. It launches Qhostty from Kickoff and checks Bash integration and terminfo. Screenshots are saved in `result/`.
 
 The window tests require a display with OpenGL. On headless Linux, prefix the `ctest` command with `xvfb-run -a`.
 
@@ -95,7 +123,7 @@ A Plasma Wayland smoke test must cover shell rendering, keyboard shortcuts, IME 
 - Secure keyboard entry has no reliable Linux equivalent. Structural undo/redo, background-only opacity toggling, and built-in update checks are reported as unsupported and omitted from the command palette.
 - Floating and activation requests remain subject to the Wayland compositor's focus and stacking policy.
 - Application-requested resizing is disabled by default (`vt-window-resize-allowed`). On Wayland, enabling it also requires building with Qt 6.8+ and matching Qt Wayland private development headers so Qhostty can skip tiled windows.
-- The package temporarily reuses Ghostty's icon and depends on Ghostty terminfo and shell-integration packages.
+- Qhostty temporarily reuses Ghostty’s icon.
 - NVIDIA, ibus, fcitx, CJK input, and 200% scaling still need broader manual hardware coverage.
 
 See [PLAN.md](PLAN.md) for the roadmap. Qhostty is independent from the official Ghostty project and uses the [MIT license](LICENSE).

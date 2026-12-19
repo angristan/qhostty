@@ -6,6 +6,12 @@ on:
   pull_request:
     paths:
       - '.github/workflows/qhostty.yml'
+      - '.github/scripts/qhostty-installed.sh'
+      - 'build.zig*'
+      - 'flake.*'
+      - 'nix/qhostty*.nix'
+      - 'src/build/GhosttyResources.zig'
+      - 'src/shell-integration/**'
       - 'include/ghostty.h'
       - 'pkg/opengl/**'
       - 'qt/**'
@@ -39,14 +45,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
-            appstream cmake desktop-file-utils libfontconfig-dev libfreetype-dev \
+            appstream cmake desktop-file-utils ncurses-bin libfontconfig-dev libfreetype-dev \
             libegl-dev libegl-mesa0 libgl1-mesa-dri libgl-dev libharfbuzz-dev \
             libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev x11proto-dev \
             xkb-data pkg-config ninja-build \
             libopengl-dev libxcb-cursor0 xauth xvfb
 
       - name: Configure
-        run: cmake -S qt -B build/qt -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
+        run: cmake -S qt -B build/qt -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DQHOSTTY_BUNDLE_RESOURCES=ON
 
       - name: Build
         run: cmake --build build/qt --parallel 2
@@ -66,3 +72,14 @@ jobs:
           DESTDIR="$RUNNER_TEMP/qhostty-root" cmake --install build/qt --prefix /usr
           desktop-file-validate "$RUNNER_TEMP/qhostty-root/usr/share/applications/io.github.angristan.qhostty.desktop"
           appstreamcli validate --no-net "$RUNNER_TEMP/qhostty-root/usr/share/metainfo/io.github.angristan.qhostty.metainfo.xml"
+
+      - name: Launch installed terminal
+        run: xvfb-run -a bash .github/scripts/qhostty-installed.sh "$RUNNER_TEMP/qhostty-root/usr"
+
+  nix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+      - run: nix build -L .#qhostty
+      - run: result/bin/qhostty +version
