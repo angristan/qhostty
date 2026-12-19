@@ -262,13 +262,23 @@ bool TerminalTab::focusSplit(ghostty_action_goto_split_e direction) {
     return false;
   }
 
+  auto navigate = [this](TerminalWidget* target) {
+    if (m_zoomed) {
+      // Navigation is the first bit of Config.SplitPreserveZoom.
+      unsigned int flags = 0;
+      ghostty_config_get(m_active->config(), &flags, "split-preserve-zoom",
+                         sizeof("split-preserve-zoom") - 1);
+      m_zoomed = (flags & 1u) != 0;
+    }
+    setActive(target);
+    target->setFocus(Qt::ShortcutFocusReason);
+  };
   const qsizetype currentIndex = all.indexOf(m_active);
   if (direction == GHOSTTY_GOTO_SPLIT_PREVIOUS ||
       direction == GHOSTTY_GOTO_SPLIT_NEXT) {
     const qsizetype delta = direction == GHOSTTY_GOTO_SPLIT_PREVIOUS ? -1 : 1;
     const qsizetype index = (currentIndex + delta + all.size()) % all.size();
-    setActive(all.at(index));
-    m_active->setFocus(Qt::ShortcutFocusReason);
+    navigate(all.at(index));
     return true;
   }
 
@@ -295,8 +305,7 @@ bool TerminalTab::focusSplit(ghostty_action_goto_split_e direction) {
     }
     return false;
   }
-  setActive(all.at(next));
-  m_active->setFocus(Qt::ShortcutFocusReason);
+  navigate(all.at(next));
   return true;
 }
 

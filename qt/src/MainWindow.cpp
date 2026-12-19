@@ -182,6 +182,10 @@ MainWindow::~MainWindow() {
 
 void MainWindow::applyConfig(ghostty_config_t config) {
   const char* value = nullptr;
+  m_appendTabs = config &&
+                 ghostty_config_get(config, &value, "window-new-tab-position",
+                                    sizeof("window-new-tab-position") - 1) &&
+                 value && std::strcmp(value, "end") == 0;
   if (config != nullptr &&
       ghostty_config_get(config, static_cast<void*>(&value),
                          "window-show-tab-bar",
@@ -231,7 +235,8 @@ int MainWindow::adoptTab(TerminalTab* tab, const QString& title) {
     return -1;
   }
   tab->setParent(m_stack);
-  const int index = m_stack->addWidget(tab);
+  const int index = m_stack->insertWidget(
+      m_appendTabs ? m_stack->count() : m_tabBar->currentIndex() + 1, tab);
   m_tabBar->insertTab(index, title);
   m_tabBar->setCurrentIndex(index);
   updateTabBarVisibility();

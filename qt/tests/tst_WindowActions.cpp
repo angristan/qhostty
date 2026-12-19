@@ -111,6 +111,7 @@ class WindowActionsTest final : public QObject {
   void dragPreservesSplitSurfaces();
   void visualTabOverview();
   void keepsFocusWhenBackgroundPaneCloses();
+  void newTabPosition();
   void navigatesWithinSplitColumn();
   void zoomRequiresMultiplePanes();
   void routesTerminalStateActions();
@@ -648,6 +649,28 @@ void WindowActionsTest::keepsFocusWhenBackgroundPaneCloses() {
   QTRY_VERIFY(left->isVisible() && next->isVisible());
 }
 
+void WindowActionsTest::newTabPosition() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  auto* bar = window.findChild<QTabBar*>();
+  QVERIFY(bar);
+  window.addTab();
+  auto* second = window.currentTab();
+  bar->setCurrentIndex(0);
+  QCOMPARE(window.addTab(), 1);
+  bar->setCurrentIndex(2);
+  QCOMPARE(window.currentTab(), second);
+
+  auto config = configFromText("window-new-tab-position = end\n");
+  QVERIFY(config);
+  window.applyConfig(config);
+  ghostty_config_free(config);
+  bar->setCurrentIndex(0);
+  QCOMPARE(window.addTab(), 3);
+  QCOMPARE(bar->currentIndex(), 3);
+}
+
 void WindowActionsTest::navigatesWithinSplitColumn() {
   GhosttyApp ghostty;
   QVERIFY(ghostty.initialize());
@@ -665,6 +688,19 @@ void WindowActionsTest::navigatesWithinSplitColumn() {
   QVERIFY(tab.focusSplit(GHOSTTY_GOTO_SPLIT_LEFT));
   QCOMPARE(tab.activeTerminal(), left);
   QVERIFY(!tab.focusSplit(GHOSTTY_GOTO_SPLIT_UP));
+  QVERIFY(tab.toggleZoom());
+  QVERIFY(tab.focusSplit(GHOSTTY_GOTO_SPLIT_NEXT));
+  QVERIFY(left->isVisible() && top->isVisible() && bottom->isVisible());
+  QVERIFY(tab.focusSplit(GHOSTTY_GOTO_SPLIT_PREVIOUS));
+  QCOMPARE(tab.activeTerminal(), left);
+
+  auto config = configFromText("split-preserve-zoom = navigation\n");
+  QVERIFY(config);
+  ghostty_action_s change{};
+  change.tag = GHOSTTY_ACTION_CONFIG_CHANGE;
+  change.action.config_change.config = config;
+  QVERIFY(left->handleAction(change).value_or(false));
+  ghostty_config_free(config);
   QVERIFY(tab.toggleZoom());
   QTRY_VERIFY(left->width() == tab.width());
   QVERIFY(!tab.focusSplit(GHOSTTY_GOTO_SPLIT_LEFT));
