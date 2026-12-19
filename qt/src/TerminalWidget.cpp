@@ -86,6 +86,12 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
     m_config.initial_input = nullptr;
   }
 
+  m_splitShade = new QWidget(this);
+  m_splitShade->setObjectName(QStringLiteral("qhostty-split-shade"));
+  m_splitShade->setAttribute(Qt::WA_TransparentForMouseEvents);
+  m_splitShade->setAutoFillBackground(true);
+  m_splitShade->hide();
+
   m_searchFrame = new QFrame(this);
   m_searchFrame->setObjectName(QStringLiteral("qhostty-search"));
   m_searchFrame->setFrameShape(QFrame::StyledPanel);
@@ -1005,12 +1011,14 @@ void TerminalWidget::leaveEvent(QEvent* event) {
 void TerminalWidget::focusInEvent(QFocusEvent* event) {
   setBellIndicators(false, false);
   scheduleSurfaceFocus(true);
+  updateSplitShade();
   emit focused();
   QOpenGLWidget::focusInEvent(event);
 }
 
 void TerminalWidget::focusOutEvent(QFocusEvent* event) {
   scheduleSurfaceFocus(false);
+  updateSplitShade();
   QOpenGLWidget::focusOutEvent(event);
 }
 
@@ -1674,6 +1682,34 @@ void TerminalWidget::updateKeyState() {
   layoutOverlays();
 }
 
+void TerminalWidget::setSplit(bool split) {
+  m_split = split;
+  updateSplitShade();
+}
+
+void TerminalWidget::updateSplitShade() {
+  if (!m_split || hasFocus() || !m_searchFrame->isHidden()) {
+    m_splitShade->hide();
+    return;
+  }
+  double opacity = 1.0;
+  ghostty_config_get(m_appliedConfig, &opacity, "unfocused-split-opacity",
+                     sizeof("unfocused-split-opacity") - 1);
+  ghostty_config_color_s fill{};
+  if (!ghostty_config_get(m_appliedConfig, &fill, "unfocused-split-fill",
+                          sizeof("unfocused-split-fill") - 1)) {
+    ghostty_config_get(m_appliedConfig, &fill, "background",
+                       sizeof("background") - 1);
+  }
+  QColor color(fill.r, fill.g, fill.b);
+  color.setAlphaF(1.0 - opacity);
+  QPalette palette = m_splitShade->palette();
+  palette.setColor(QPalette::Window, color);
+  m_splitShade->setPalette(palette);
+  m_splitShade->setGeometry(contentsRect());
+  m_splitShade->setVisible(opacity < 1.0);
+}
+
 void TerminalWidget::layoutOverlays() {
   const int scrollWidth = m_scrollBar != nullptr && !m_scrollBar->isHidden()
                               ? m_scrollBar->sizeHint().width()
@@ -1683,6 +1719,7 @@ void TerminalWidget::layoutOverlays() {
     syncSurfaceMetrics();
     update();
   }
+  m_splitShade->setGeometry(contentsRect());
   if (m_bellBorder) {
     m_bellBorder->setGeometry(contentsRect());
   }
