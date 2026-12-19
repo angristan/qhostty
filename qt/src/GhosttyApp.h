@@ -14,6 +14,7 @@
 
 class GlobalShortcuts;
 class MainWindow;
+class QPlainTextEdit;
 class QTimer;
 class TerminalWidget;
 
@@ -71,6 +72,7 @@ class GhosttyApp final : public QObject {
   void scheduleQuitTimer();
   void tick();
   void syncColorScheme();
+  void showDiagnostics(ghostty_config_t config);
 
   static TerminalWidget* widgetForTarget(ghostty_target_s target);
 
@@ -83,6 +85,7 @@ class GhosttyApp final : public QObject {
   uint64_t m_quitTimerChunkNs = 0;
   QList<MainWindow*> m_windows;
   QPointer<MainWindow> m_quickTerminal;
+  QPointer<QPlainTextEdit> m_diagnostics;
   QSet<TerminalWidget*> m_surfaces;
   std::atomic_bool m_tickQueued = false;
 };

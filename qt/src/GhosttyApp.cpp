@@ -14,13 +14,18 @@
 #include <QDBusPendingCall>
 #include <QDebug>
 #include <QDesktopServices>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QInputMethod>
 #include <QMetaObject>
 #include <QPalette>
+#include <QPlainTextEdit>
+#include <QPushButton>
 #include <QStyleHints>
 #include <QTimer>
 #include <QUrl>
+#include <QVBoxLayout>
 
 #include <algorithm>
 #include <limits>
@@ -38,15 +43,6 @@ ghostty_config_t loadConfig() {
   ghostty_config_load_recursive_files(config);
   ghostty_config_finalize(config);
   return config;
-}
-
-void logDiagnostics(ghostty_config_t config) {
-  const uint32_t count = ghostty_config_diagnostics_count(config);
-  for (uint32_t index = 0; index < count; ++index) {
-    const ghostty_diagnostic_s diagnostic =
-        ghostty_config_get_diagnostic(config, index);
-    qWarning().noquote() << "Ghostty config:" << diagnostic.message;
-  }
 }
 
 struct ActivationOptions {
@@ -173,7 +169,8 @@ bool GhosttyApp::initialize() {
     qCritical() << "Failed to create Ghostty configuration";
     return false;
   }
-  logDiagnostics(m_config);
+  // Wait for the first window to own the dialog.
+  QTimer::singleShot(0, this, [this] { showDiagnostics(m_config); });
 
   ghostty_runtime_config_s runtime{};
   runtime.userdata = this;
@@ -216,6 +213,44 @@ bool GhosttyApp::initialize() {
   return true;
 }
 
+void GhosttyApp::showDiagnostics(ghostty_config_t config) {
+  QStringList errors;
+  const uint32_t count = ghostty_config_diagnostics_count(config);
+  for (uint32_t i = 0; i < count; ++i) {
+    const auto item = ghostty_config_get_diagnostic(config, i);
+    qWarning().noquote() << "Ghostty config:" << item.message;
+    errors.append(QString::fromUtf8(item.message));
+  }
+  if (errors.isEmpty() || m_windows.isEmpty()) {
+    if (m_diagnostics) {
+      m_diagnostics->window()->hide();
+    }
+    return;
+  }
+
+  if (!m_diagnostics) {
+    auto* parent = QApplication::activeWindow();
+    auto* dialog = new QDialog(parent ? parent : m_windows.first());
+    dialog->setWindowTitle(tr("Configuration Errors"));
+    dialog->resize(640, 240);
+    auto* layout = new QVBoxLayout(dialog);
+    m_diagnostics = new QPlainTextEdit(dialog);
+    m_diagnostics->setReadOnly(true);
+    layout->addWidget(m_diagnostics);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ignore, dialog);
+    auto* reload = buttons->addButton(tr("Reload Configuration"),
+                                      QDialogButtonBox::ActionRole);
+    reload->setDefault(true);
+    connect(reload, &QPushButton::clicked, this, [this] { reloadConfig(); });
+    connect(buttons->button(QDialogButtonBox::Ignore), &QPushButton::clicked,
+            dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+  }
+  m_diagnostics->setPlainText(errors.join('\n'));
+  m_diagnostics->window()->show();
+  m_diagnostics->window()->raise();
+}
+
 bool GhosttyApp::reloadConfig(bool soft) {
   if (m_app == nullptr || m_config == nullptr) {
     return false;
@@ -230,7 +265,7 @@ bool GhosttyApp::reloadConfig(bool soft) {
   if (replacement == nullptr) {
     return false;
   }
-  logDiagnostics(replacement);
+  showDiagnostics(replacement);
 
   ghostty_app_update_config(m_app, replacement);
   ghostty_config_free(replacement);
@@ -252,7 +287,7 @@ bool GhosttyApp::reloadConfig(TerminalWidget* widget, bool soft) {
   if (replacement == nullptr) {
     return false;
   }
-  logDiagnostics(replacement);
+  showDiagnostics(replacement);
   ghostty_surface_update_config(widget->surface(), replacement);
   ghostty_config_free(replacement);
   return true;

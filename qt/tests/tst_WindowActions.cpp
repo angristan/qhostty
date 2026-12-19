@@ -19,10 +19,13 @@
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QProgressBar>
+#include <QPushButton>
+#include <QScopeGuard>
 #include <QScopedPointer>
 #include <QScrollBar>
 #include <QStackedWidget>
 #include <QTabBar>
+#include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QTimer>
 #include <QtTest>
@@ -86,6 +89,7 @@ class WindowActionsTest final : public QObject {
 
  private slots:
   void paintsFirstRowAtTop();
+  void configurationErrors();
   void preservesBinaryClipboardData();
   void previewsMultilinePaste();
   void routesTabAndSplitActions();
@@ -109,6 +113,47 @@ class WindowActionsTest final : public QObject {
   void keepsTabAsTerminalInput();
   void controlsTabBarVisibility();
 };
+
+void WindowActionsTest::configurationErrors() {
+  QTemporaryDir root;
+  QVERIFY(root.isValid());
+  const auto old = qgetenv("XDG_CONFIG_HOME");
+  auto restore = qScopeGuard([&] {
+    if (old.isNull()) {
+      qunsetenv("XDG_CONFIG_HOME");
+    } else {
+      qputenv("XDG_CONFIG_HOME", old);
+    }
+  });
+  qputenv("XDG_CONFIG_HOME", root.path().toUtf8());
+  QVERIFY(QDir(root.path()).mkdir("ghostty"));
+  QFile file(root.filePath("ghostty/config"));
+  auto write = [&](const QByteArray& contents) {
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(file.write(contents), contents.size());
+    file.close();
+  };
+  write("unknown-setting = true\n");
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  auto* window = ghostty.createWindow();
+  QTRY_VERIFY(window->findChild<QPlainTextEdit*>());
+  auto* errors = window->findChild<QPlainTextEdit*>();
+  QVERIFY(errors->isVisible());
+  QVERIFY(errors->toPlainText().contains("unknown-setting"));
+  write("another-setting = true\n");
+  QVERIFY(ghostty.reloadConfig());
+  QVERIFY(errors->toPlainText().contains("another-setting"));
+  QVERIFY(!errors->toPlainText().contains("unknown-setting"));
+  write("font-size = 12\n");
+  for (auto* button : errors->window()->findChildren<QPushButton*>()) {
+    if (button->isDefault()) {
+      button->click();
+      break;
+    }
+  }
+  QVERIFY(!errors->isVisible());
+}
 
 void WindowActionsTest::paintsFirstRowAtTop() {
   GhosttyApp ghostty;
