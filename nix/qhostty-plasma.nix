@@ -34,10 +34,15 @@ testers.runNixOSTest {
     machine.wait_for_file("/run/user/1000/wayland-0", timeout=30)
     machine.fail("command -v ghostty")
     machine.succeed("test ! -e /home/alice/.config/ghostty/config")
-    machine.sleep(5)
+    # On a cold runner the splash screen can still intercept the Meta key.
+    machine.wait_until_succeeds(
+        "journalctl -b USER_UNIT=plasma-ksplash.service --grep='^Finished' -q",
+        timeout=60,
+    )
+    machine.sleep(2)
     machine.screenshot("desktop")
     machine.send_key("meta_l")
-    machine.sleep(1)
+    machine.sleep(2)
     machine.send_chars("qhostty")
     machine.sleep(2)
     machine.screenshot("launcher")
