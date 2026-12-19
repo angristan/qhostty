@@ -92,6 +92,7 @@ A Plasma Wayland smoke test must cover shell rendering, keyboard shortcuts, IME 
 - Single-instance forwarding supports working directory, title, font size, command, initial input, wait behavior, and `-e` command arguments. Arbitrary per-window Ghostty CLI configuration is not replayed in the running process.
 - Secure keyboard entry has no reliable Linux equivalent. Structural undo/redo, background-only opacity toggling, and built-in update checks are reported as unsupported and omitted from the command palette.
 - Floating and activation requests remain subject to the Wayland compositor's focus and stacking policy.
+- Application-requested resizing is disabled by default (`vt-window-resize-allowed`). On Wayland, enabling it also requires building with Qt 6.8+ and matching Qt Wayland private development headers so Qhostty can skip tiled windows.
 - The package temporarily reuses Ghostty's icon and depends on Ghostty terminfo and shell-integration packages.
 - NVIDIA, ibus, fcitx, CJK input, and 200% scaling still need broader manual hardware coverage.
 

@@ -62,6 +62,7 @@ class MainWindow final : public QMainWindow {
   void closeTab(int index);
   void detachTab(int index);
   void connectTab(TerminalTab* tab);
+  void setTitleOverride(const QString& title);
   void updateTabTitle(TerminalTab* tab, const QString& title);
   void updateTabBarVisibility();
   bool selectTab(int value);
@@ -71,6 +72,7 @@ class MainWindow final : public QMainWindow {
   QTabBar* m_tabBar;
   QStackedWidget* m_stack;
   Role m_role;
+  QString m_titleOverride;
   TabBarVisibility m_tabBarVisibility = TabBarVisibility::Auto;
   QPointer<CommandPalette> m_commandPalette;
   bool m_quickTerminalAutohide = false;

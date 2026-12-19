@@ -10,13 +10,38 @@
 #include <QDebug>
 #include <QInputDialog>
 #include <QMenu>
+#include <QScreen>
 #include <QStackedWidget>
 #include <QTabBar>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QWindow>
+
+#ifdef QHOSTTY_HAS_WAYLAND_TILING
+#include <QtWaylandClient/private/qwaylandwindow_p.h>
+#endif
 
 #include <algorithm>
 #include <cstring>
+
+namespace {
+// Qt's public window states omit Wayland tiling. Don't let a terminal
+// application break a compositor-managed layout if we can't check it.
+bool allowsWindowResize(const QWindow* window) {
+  if (!QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
+    return true;
+  }
+#ifdef QHOSTTY_HAS_WAYLAND_TILING
+  const auto* handle = window ? dynamic_cast<QtWaylandClient::QWaylandWindow*>(
+                                    window->handle())
+                              : nullptr;
+  return handle && !handle->toplevelWindowTilingStates();
+#else
+  Q_UNUSED(window);
+  return false;
+#endif
+}
+}  // namespace
 
 MainWindow::MainWindow(GhosttyApp* app,
                        QWidget* parent,
@@ -54,7 +79,9 @@ MainWindow::MainWindow(GhosttyApp* app,
           &QStackedWidget::setCurrentIndex);
   connect(m_tabBar, &QTabBar::currentChanged, this, [this](int) {
     if (TerminalTab* tab = currentTab(); tab != nullptr) {
-      setWindowTitle(tab->title());
+      if (m_titleOverride.isEmpty()) {
+        setWindowTitle(tab->title());
+      }
       if (tab->activeTerminal() != nullptr) {
         tab->activeTerminal()->setFocus(Qt::OtherFocusReason);
       }
@@ -201,6 +228,12 @@ std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
       return false;
     case GHOSTTY_ACTION_TOGGLE_SPLIT_ZOOM:
       return tab != nullptr && tab->toggleZoom();
+    case GHOSTTY_ACTION_MOVE_TAB_TO_NEW_WINDOW:
+      if (tab == nullptr || targetIndex < 0 || m_stack->count() < 2) {
+        return false;
+      }
+      detachTab(targetIndex);
+      return true;
     case GHOSTTY_ACTION_MOVE_TAB: {
       const int from = targetIndex;
       const int count = m_tabBar->count();
@@ -293,21 +326,55 @@ std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
       resize(size.isValid() ? size : QSize(1000, 650));
       return true;
     }
+    case GHOSTTY_ACTION_RESIZE_WINDOW: {
+      if (source == nullptr || tab == nullptr || tab != currentTab() ||
+          isQuickTerminal() || isMaximized() || isFullScreen() ||
+          m_stack->count() != 1 || tab->terminals().size() != 1 ||
+          !allowsWindowResize(windowHandle())) {
+        return false;
+      }
+      // Ghostty already converted the grid to logical pixels. Add back
+      // the tab bar and scrollbar, keeping zero dimensions unchanged.
+      const auto request = action.action.resize_window;
+      const QSize extra = size() - source->contentsRect().size();
+      const QSize limit = screen()->availableSize() - (frameSize() - size());
+      QSize target = size();
+      if (request.width) {
+        target.setWidth(std::min<qint64>(qint64(request.width) + extra.width(),
+                                         limit.width()));
+      }
+      if (request.height) {
+        target.setHeight(std::min<qint64>(qint64(request.height) + extra.height(),
+                                          limit.height()));
+      }
+      resize(target);
+      return true;
+    }
+    case GHOSTTY_ACTION_SET_WINDOW_TITLE:
+      // All three title actions carry the same SetTitle payload.
+      setTitleOverride(QString::fromUtf8(action.action.set_title.title));
+      return true;
     case GHOSTTY_ACTION_PROMPT_TITLE: {
       if (targetIndex < 0 || tab == nullptr) {
         return false;
       }
-      const bool tabTitle =
-          action.action.prompt_title == GHOSTTY_PROMPT_TITLE_TAB;
+      const auto kind = action.action.prompt_title;
       bool accepted = false;
-      const QString current =
-          tabTitle ? tab->title()
-                   : (source != nullptr ? source->title() : QString());
+      QString current;
+      if (kind == GHOSTTY_PROMPT_TITLE_WINDOW) {
+        current = windowTitle();
+      } else if (kind == GHOSTTY_PROMPT_TITLE_TAB) {
+        current = tab->title();
+      } else if (source != nullptr) {
+        current = source->title();
+      }
       const QString title =
           QInputDialog::getText(this, tr("Change title"), tr("Title:"),
                                 QLineEdit::Normal, current, &accepted);
       if (accepted) {
-        if (tabTitle) {
+        if (kind == GHOSTTY_PROMPT_TITLE_WINDOW) {
+          setTitleOverride(title);
+        } else if (kind == GHOSTTY_PROMPT_TITLE_TAB) {
           tab->setTitleOverride(title);
         } else if (source != nullptr) {
           source->setTitle(title);
@@ -435,6 +502,11 @@ void MainWindow::connectTab(TerminalTab* tab) {
   connect(tab, &TerminalTab::configChanged, this, &MainWindow::applyConfig);
 }
 
+void MainWindow::setTitleOverride(const QString& title) {
+  m_titleOverride = title;
+  setWindowTitle(title.isEmpty() && currentTab() ? currentTab()->title() : title);
+}
+
 void MainWindow::updateTabTitle(TerminalTab* tab, const QString& title) {
   const int index = m_stack->indexOf(tab);
   if (index < 0 || title.isEmpty()) {
@@ -442,7 +514,7 @@ void MainWindow::updateTabTitle(TerminalTab* tab, const QString& title) {
   }
   m_tabBar->setTabText(index, title);
   m_tabBar->setTabToolTip(index, title);
-  if (index == m_tabBar->currentIndex()) {
+  if (index == m_tabBar->currentIndex() && m_titleOverride.isEmpty()) {
     setWindowTitle(title);
   }
 }

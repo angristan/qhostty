@@ -13,6 +13,11 @@ pkg_check_modules(KEYBOARD REQUIRED IMPORTED_TARGET wayland-client xkbcommon-x11
 find_package(LayerShellQt QUIET)
 find_package(KF6WindowSystem QUIET)
 find_package(KF6GlobalAccel QUIET)
+if(Qt6_VERSION VERSION_GREATER_EQUAL 6.10)
+  find_package(Qt6WaylandClientPrivate QUIET)
+elseif(Qt6_VERSION VERSION_GREATER_EQUAL 6.8)
+  find_package(Qt6WaylandClient QUIET)
+endif()
 
 include(cmake/Ghostty.cmake)
 
@@ -61,6 +66,11 @@ target_link_libraries(qhostty_frontend PUBLIC
   PRIVATE PkgConfig::XKB
   PkgConfig::KEYBOARD
 )
+if(TARGET Qt6::WaylandClientPrivate)
+  target_link_libraries(qhostty_frontend PRIVATE Qt6::WaylandClientPrivate)
+  target_compile_definitions(qhostty_frontend PRIVATE
+    QHOSTTY_HAS_WAYLAND_TILING=1)
+endif()
 if(TARGET LayerShellQt::Interface)
   target_link_libraries(qhostty_frontend PRIVATE LayerShellQt::Interface)
   target_compile_definitions(qhostty_frontend PRIVATE
