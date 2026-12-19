@@ -98,6 +98,7 @@ class WindowActionsTest final : public QObject {
   void independentWindowTitle();
   void promptWindowTitle();
   void resizeWindowRequest();
+  void resizeOverlay();
   void halvesOnlyTheSplitPane();
   void keepsFocusWhenBackgroundPaneCloses();
   void navigatesWithinSplitColumn();
@@ -374,6 +375,38 @@ void WindowActionsTest::resizeWindowRequest() {
   auto* other = window.currentTab()->activeTerminal();
   QCOMPARE(window.handleAction(other, action), std::optional<bool>(false));
   QCOMPARE(window.size(), original);
+}
+
+void WindowActionsTest::resizeOverlay() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  TerminalWidget terminal(&ghostty);
+  terminal.resize(640, 380);
+  auto* label = terminal.findChild<QLabel*>(QStringLiteral("qhostty-resize"));
+  QVERIFY(label);
+  ghostty_action_s action{};
+  action.tag = GHOSTTY_ACTION_CONFIG_CHANGE;
+  auto apply = [&](const QByteArray& config) {
+    auto value = configFromText(config);
+    QVERIFY(value);
+    action.action.config_change.config = value;
+    QVERIFY(terminal.handleAction(action).value_or(false));
+    ghostty_config_free(value);
+  };
+  apply("resize-overlay = always\n");
+  terminal.show();
+  QVERIFY(label->isVisible());
+  apply("resize-overlay-position = bottom-right\n"
+        "resize-overlay-duration = 250ms\n");
+  terminal.resize(700, 420);
+  QVERIFY(label->isVisible());
+  const auto grid = ghostty_surface_size(terminal.surface());
+  QCOMPARE(label->text(), QStringLiteral("%1 x %2").arg(grid.columns).arg(grid.rows));
+  QCOMPARE(label->geometry().bottomRight(), terminal.contentsRect().bottomRight());
+  QTRY_VERIFY(label->isHidden());
+  apply("resize-overlay = never\n");
+  terminal.resize(720, 440);
+  QVERIFY(label->isHidden());
 }
 
 void WindowActionsTest::halvesOnlyTheSplitPane() {

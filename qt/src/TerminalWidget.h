@@ -113,6 +113,7 @@ class TerminalWidget final : public QOpenGLWidget {
   void createSurface();
   void destroySurface();
   void syncSurfaceMetrics();
+  void showResizeOverlay(bool initial);
   bool sendKey(QKeyEvent* event, ghostty_input_action_e action);
   void sendMousePosition(const QPointF& position,
                          Qt::KeyboardModifiers modifiers);
@@ -160,6 +161,8 @@ class TerminalWidget final : public QOpenGLWidget {
   QLineEdit* m_searchEdit;
   QLabel* m_searchCount;
   QLabel* m_statusOverlay;
+  QLabel* m_resizeOverlay;
+  QTimer* m_resizeTimer;
   QLabel* m_readonlyBadge;
   QLabel* m_keyStateBadge;
   QProgressBar* m_progressBar;
