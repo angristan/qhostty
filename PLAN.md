@@ -33,7 +33,7 @@ people can install, try alongside Ghostty, and remove without disturbing it.
 - [Nix packaging](https://github.com/angristan/qhostty/pull/21) includes
   private terminal resources so Qhostty and GTK Ghostty can coexist.
 
-See [platform limits](README.md#platform-limits) for unsupported actions and
+See [platform limits](docs/development.md#platform-limits) for unsupported actions and
 compositor restrictions.
 
 ## Validation
@@ -42,7 +42,7 @@ compositor restrictions.
 installation under Xvfb, builds the Nix package, and boots a clean
 [Plasma Wayland VM](nix/qhostty-plasma.nix). The VM launches Qhostty from
 Kickoff and checks Bash integration and terminfo. See the
-[local commands](README.md#validation) to reproduce these checks.
+[local commands](docs/development.md#validation) to reproduce these checks.
 
 Separate KWin tests have covered Intel graphics with DMA-BUF and CPU upload,
 US and French keyboards, dead keys, Compose, IBus and Fcitx input, live config
