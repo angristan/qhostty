@@ -63,9 +63,9 @@ jobs:
       - name: Check runtime linkage
         run: |
           build/qt/qhostty +version
-          ! ldd build/qt/qhostty | grep -E 'libgtk|libadwaita'
+          if ldd build/qt/qhostty | grep -E 'libgtk|libadwaita'; then exit 1; fi
           ldd build/qt/ghostty/lib/ghostty-internal.so | grep 'libfontconfig.so.1'
-          ! nm -D --defined-only build/qt/ghostty/lib/ghostty-internal.so | grep -q ' FcInit$'
+          if nm -D --defined-only build/qt/ghostty/lib/ghostty-internal.so | grep ' FcInit$'; then exit 1; fi
 
       - name: Validate installation metadata
         run: |
@@ -78,8 +78,43 @@ jobs:
 
   nix:
     runs-on: ubuntu-24.04
+    outputs:
+      cache-key: ${{ steps.package.outputs.key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+      - id: package
+        run: echo "key=qhostty-v1-$(basename "$(nix eval --raw .#qhostty.outPath)")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: qhostty.nar
+          key: ${{ steps.package.outputs.key }}
+      - name: Restore package and runtime dependencies
+        if: steps.cache.outputs.cache-hit == 'true'
+        run: nix-store --import < qhostty.nar > /dev/null
       - run: nix build -L .#qhostty
       - run: result/bin/qhostty +version
+      - name: Export package and runtime dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: nix-store --query --requisites result | xargs nix-store --export > qhostty.nar
+
+  plasma:
+    needs: nix
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+      - name: Check KVM access
+        run: test -r /dev/kvm && test -w /dev/kvm
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: qhostty.nar
+          key: ${{ needs.nix.outputs.cache-key }}
+      - name: Restore package and runtime dependencies
+        if: steps.cache.outputs.cache-hit == 'true'
+        run: nix-store --import < qhostty.nar > /dev/null
+      - name: Launch Qhostty in a clean Plasma Wayland VM
+        run: nix build -L .#checks.x86_64-linux.qhostty-plasma
