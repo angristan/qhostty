@@ -619,8 +619,8 @@ std::optional<bool> TerminalWidget::handleAction(
         ghostty_config_free(m_appliedConfig);
       }
       m_appliedConfig = applied;
-      setBellIndicators(false, false);
       updateScrollbarPalette();
+      setBellIndicators(false, false);
 
       m_focusFollowsMouse = false;
       ghostty_config_get(m_appliedConfig, &m_focusFollowsMouse,
