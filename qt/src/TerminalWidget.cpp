@@ -41,7 +41,9 @@
 #include <QSet>
 #include <QShowEvent>
 #include <QSignalBlocker>
+#include <QStyle>
 #include <QTimer>
+#include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWheelEvent>
@@ -95,6 +97,7 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
   m_searchFrame = new QFrame(this);
   m_searchFrame->setObjectName(QStringLiteral("qhostty-search"));
   m_searchFrame->setFrameShape(QFrame::StyledPanel);
+  m_searchFrame->setAutoFillBackground(true);
   auto* searchLayout = new QHBoxLayout(m_searchFrame);
   searchLayout->setContentsMargins(6, 4, 6, 4);
   searchLayout->setSpacing(4);
@@ -102,9 +105,18 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
   m_searchEdit->setPlaceholderText(tr("Search"));
   m_searchEdit->installEventFilter(this);
   m_searchCount = new QLabel(m_searchFrame);
-  auto* previous = new QPushButton(tr("Previous"), m_searchFrame);
-  auto* next = new QPushButton(tr("Next"), m_searchFrame);
-  auto* close = new QPushButton(tr("Close"), m_searchFrame);
+  auto searchButton = [this](const QString& name) {
+    auto* button = new QToolButton(m_searchFrame);
+    button->setToolTip(name);
+    button->setAccessibleName(name);
+    return button;
+  };
+  auto* previous = searchButton(tr("Previous"));
+  previous->setArrowType(Qt::UpArrow);
+  auto* next = searchButton(tr("Next"));
+  next->setArrowType(Qt::DownArrow);
+  auto* close = searchButton(tr("Close"));
+  close->setIcon(style()->standardIcon(QStyle::SP_TitleBarCloseButton));
   searchLayout->addWidget(m_searchEdit);
   searchLayout->addWidget(m_searchCount);
   searchLayout->addWidget(previous);
@@ -116,13 +128,13 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
           [this](const QString& needle) {
             runBindingAction(QStringLiteral("search:") + needle);
           });
-  connect(previous, &QPushButton::clicked, this, [this]() {
+  connect(previous, &QToolButton::clicked, this, [this]() {
     runBindingAction(QStringLiteral("navigate_search:previous"));
   });
-  connect(next, &QPushButton::clicked, this, [this]() {
+  connect(next, &QToolButton::clicked, this, [this]() {
     runBindingAction(QStringLiteral("navigate_search:next"));
   });
-  connect(close, &QPushButton::clicked, this,
+  connect(close, &QToolButton::clicked, this,
           [this]() { runBindingAction(QStringLiteral("end_search")); });
 
   m_statusOverlay = new QLabel(this);
@@ -1051,6 +1063,11 @@ bool TerminalWidget::event(QEvent* event) {
 bool TerminalWidget::eventFilter(QObject* watched, QEvent* event) {
   if (watched == m_searchEdit && event->type() == QEvent::KeyPress) {
     auto* key = static_cast<QKeyEvent*>(event);
+    if (key->key() == Qt::Key_V &&
+        key->modifiers() == (Qt::ControlModifier | Qt::ShiftModifier)) {
+      m_searchEdit->paste();
+      return true;
+    }
     if (key->key() == Qt::Key_Escape) {
       runBindingAction(QStringLiteral("end_search"));
       return true;
@@ -1453,14 +1470,17 @@ void TerminalWidget::showSearch(const char* needle) {
   layoutOverlays();
   m_searchEdit->setFocus(Qt::ShortcutFocusReason);
   m_searchEdit->selectAll();
+  if (!m_searchEdit->text().isEmpty()) {
+    runBindingAction(QStringLiteral("search:") + m_searchEdit->text());
+  }
 }
 
 void TerminalWidget::updateSearchCount() {
   if (m_searchSelected >= 0 && m_searchTotal >= 0) {
     m_searchCount->setText(
-        tr("%1/%2").arg(m_searchSelected).arg(m_searchTotal));
+        tr("%1/%2").arg(m_searchSelected + 1).arg(m_searchTotal));
   } else if (m_searchTotal >= 0) {
-    m_searchCount->setText(tr("–/%1").arg(m_searchTotal));
+    m_searchCount->setText(tr("0/%1").arg(m_searchTotal));
   } else {
     m_searchCount->clear();
   }

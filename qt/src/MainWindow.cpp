@@ -11,6 +11,7 @@
 #include <QInputDialog>
 #include <QListWidget>
 #include <QMenu>
+#include <QMessageBox>
 #include <QScreen>
 #include <QShortcut>
 #include <QStackedWidget>
@@ -262,17 +263,20 @@ std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
       return true;
     }
     case GHOSTTY_ACTION_CLOSE_TAB: {
-      if (action.action.close_tab_mode == GHOSTTY_ACTION_CLOSE_TAB_MODE_OTHER) {
-        for (int index = m_tabBar->count() - 1; index >= 0; --index) {
-          if (index != targetIndex) {
-            closeTab(index);
+      if (targetIndex < 0) {
+        return false;
+      }
+      const auto mode = action.action.close_tab_mode;
+      if (mode == GHOSTTY_ACTION_CLOSE_TAB_MODE_OTHER ||
+          mode == GHOSTTY_ACTION_CLOSE_TAB_MODE_RIGHT) {
+        QList<QPointer<TerminalTab>> tabs;
+        for (int i = m_stack->count() - 1; i >= 0; --i) {
+          if (i > targetIndex ||
+              (i < targetIndex && mode == GHOSTTY_ACTION_CLOSE_TAB_MODE_OTHER)) {
+            tabs.append(qobject_cast<TerminalTab*>(m_stack->widget(i)));
           }
         }
-      } else if (action.action.close_tab_mode ==
-                 GHOSTTY_ACTION_CLOSE_TAB_MODE_RIGHT) {
-        for (int index = m_tabBar->count() - 1; index > targetIndex; --index) {
-          closeTab(index);
-        }
+        closeTabs(tabs);
       } else {
         closeTab(targetIndex);
       }
@@ -441,11 +445,15 @@ TerminalTab* MainWindow::currentTab() const {
   return qobject_cast<TerminalTab*>(m_stack->currentWidget());
 }
 
-bool MainWindow::canClose() const {
+bool MainWindow::canClose() {
   for (int index = 0; index < m_stack->count(); ++index) {
     auto* tab = qobject_cast<TerminalTab*>(m_stack->widget(index));
-    if (tab != nullptr && !tab->canClose()) {
-      return false;
+    if (tab != nullptr && tab->needsCloseConfirmation()) {
+      return QMessageBox::question(
+                 this, tr("Close window?"),
+                 tr("One or more processes are still running in this window."),
+                 QMessageBox::Close | QMessageBox::Cancel, QMessageBox::Cancel) ==
+             QMessageBox::Close;
     }
   }
   return true;
@@ -492,15 +500,42 @@ TerminalTab* MainWindow::tabFor(TerminalWidget* terminal) const {
 }
 
 void MainWindow::closeTab(int index) {
-  if (index < 0 || index >= m_stack->count()) {
-    return;
+  if (auto* tab = qobject_cast<TerminalTab*>(m_stack->widget(index))) {
+    closeTabs({tab});
+  }
+}
+
+void MainWindow::closeTabs(const QList<QPointer<TerminalTab>>& tabs) {
+  const bool needsConfirmation = std::any_of(
+      tabs.begin(), tabs.end(), [](const auto& tab) {
+        return tab && tab->needsCloseConfirmation();
+      });
+  if (needsConfirmation) {
+    const auto title = tabs.size() == 1 ? tr("Close tab?") : tr("Close tabs?");
+    const auto message =
+        tabs.size() == 1
+            ? tr("One or more processes are still running in this tab.")
+            : tr("Processes are still running. Close these %1 tabs?").arg(tabs.size());
+    if (QMessageBox::question(this, title, message,
+                              QMessageBox::Close | QMessageBox::Cancel,
+                              QMessageBox::Cancel) != QMessageBox::Close) {
+      return;
+    }
   }
 
-  auto* tab = qobject_cast<TerminalTab*>(m_stack->widget(index));
-  if (tab == nullptr || !tab->canClose()) {
+  // A shell may exit or move while the confirmation runs its event loop.
+  for (const auto& tab : tabs) {
+    if (tab) {
+      removeTab(tab);
+    }
+  }
+}
+
+void MainWindow::removeTab(TerminalTab* tab) {
+  const int index = m_stack->indexOf(tab);
+  if (index < 0) {
     return;
   }
-
   m_stack->removeWidget(tab);
   m_tabBar->removeTab(index);
   updateTabBarVisibility();
