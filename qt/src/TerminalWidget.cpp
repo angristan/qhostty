@@ -12,6 +12,7 @@
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDragEnterEvent>
 #include <QFileDialog>
 #include <QFocusEvent>
 #include <QFrame>
@@ -58,6 +59,7 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
                                const ghostty_surface_config_s* baseConfig)
     : QOpenGLWidget(parent), m_app(app) {
   setObjectName(QStringLiteral("qhostty-terminal"));
+  setAcceptDrops(true);
   setFocusPolicy(Qt::StrongFocus);
   setMouseTracking(true);
   setAttribute(Qt::WA_InputMethodEnabled, true);
@@ -830,6 +832,56 @@ void TerminalWidget::mouseMoveEvent(QMouseEvent* event) {
   }
   sendMousePosition(event->position(), event->modifiers());
   event->accept();
+}
+
+static QByteArray droppedFiles(const QDropEvent* event) {
+  if (!(event->possibleActions() & Qt::CopyAction)) {
+    return {};
+  }
+
+  const QMimeData* mime = event->mimeData();
+  QList<QUrl> urls = mime->urls();
+  // Dolphin also offers a URI list when Qt can't use the Documents portal.
+  const auto kdeList = QStringLiteral("application/x-kde4-urilist");
+  if (urls.isEmpty() && mime->hasFormat(kdeList)) {
+    QMimeData fallback;
+    fallback.setData(QStringLiteral("text/uri-list"), mime->data(kdeList));
+    urls = fallback.urls();
+  }
+
+  QByteArrayList paths;
+  for (const QUrl& url : urls) {
+    if (!url.isLocalFile() || !url.host().isEmpty()) {
+      return {};
+    }
+    const QString path = url.toLocalFile();
+    if (!path.startsWith('/') ||
+        std::any_of(path.begin(), path.end(), [](QChar c) {
+          return c.category() == QChar::Other_Control;
+        })) {
+      return {};
+    }
+    // Keep each path a single shell argument and never submit the command.
+    paths.append("'" + path.toUtf8().replace("'", "'\\''") + "'");
+  }
+  return paths.join(' ');
+}
+
+void TerminalWidget::dragEnterEvent(QDragEnterEvent* event) {
+  if (m_surface && !droppedFiles(event).isEmpty()) {
+    event->setDropAction(Qt::CopyAction);
+    event->accept();
+  }
+}
+
+void TerminalWidget::dropEvent(QDropEvent* event) {
+  const QByteArray text = droppedFiles(event);
+  if (m_surface && !text.isEmpty()) {
+    event->setDropAction(Qt::CopyAction);
+    event->accept();
+    setFocus(Qt::MouseFocusReason);
+    ghostty_surface_paste_text(m_surface, text.constData(), text.size());
+  }
 }
 
 void TerminalWidget::mousePressEvent(QMouseEvent* event) {
