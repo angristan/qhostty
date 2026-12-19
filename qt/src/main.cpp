@@ -89,7 +89,12 @@ int main(int argc, char** argv) {
 
   QObject::connect(&instance, &SingleInstance::activationRequested, &ghostty,
                    &GhosttyApp::activate);
-  ghostty.createWindow();
+  bool initialWindow = true;
+  ghostty_config_get(ghostty.config(), &initialWindow, "initial-window",
+                     sizeof("initial-window") - 1);
+  if (initialWindow) {
+    ghostty.createWindow();
+  }
 
   return application.exec();
 }

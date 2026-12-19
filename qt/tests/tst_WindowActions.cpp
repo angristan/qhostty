@@ -93,6 +93,7 @@ class WindowActionsTest final : public QObject {
 
  private slots:
   void paintsFirstRowAtTop();
+  void configuredWindowState();
   void configurationErrors();
   void preservesBinaryClipboardData();
   void previewsMultilinePaste();
@@ -122,6 +123,41 @@ class WindowActionsTest final : public QObject {
   void keepsTabAsTerminalInput();
   void controlsTabBarVisibility();
 };
+
+void WindowActionsTest::configuredWindowState() {
+  QTemporaryDir root;
+  QVERIFY(root.isValid());
+  const auto old = qgetenv("XDG_CONFIG_HOME");
+  auto restore = qScopeGuard([&] {
+    if (old.isNull()) {
+      qunsetenv("XDG_CONFIG_HOME");
+    } else {
+      qputenv("XDG_CONFIG_HOME", old);
+    }
+  });
+  qputenv("XDG_CONFIG_HOME", root.path().toUtf8());
+  QVERIFY(QDir(root.path()).mkdir("ghostty"));
+  QFile file(root.filePath("ghostty/config"));
+  QVERIFY(file.open(QIODevice::WriteOnly));
+  file.write("maximize = true\nwindow-decoration = false\n");
+  file.close();
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  QVERIFY(window.isMaximized());
+  QVERIFY(window.windowFlags().testFlag(Qt::FramelessWindowHint));
+
+  auto decorated = configFromText("window-decoration = auto\n");
+  QVERIFY(decorated);
+  window.applyConfig(decorated);
+  ghostty_config_free(decorated);
+  QVERIFY(!window.windowFlags().testFlag(Qt::FramelessWindowHint));
+  QVERIFY(window.isMaximized());
+
+  MainWindow quick(&ghostty, nullptr, nullptr, false,
+                   MainWindow::Role::QuickTerminal);
+  QVERIFY(!quick.isMaximized());
+}
 
 void WindowActionsTest::configurationErrors() {
   QTemporaryDir root;
