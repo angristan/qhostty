@@ -10,6 +10,7 @@
 class CommandPalette;
 class GhosttyApp;
 class QCloseEvent;
+class QListWidget;
 class QStackedWidget;
 class QTabBar;
 class TerminalTab;
@@ -65,12 +66,15 @@ class MainWindow final : public QMainWindow {
   void setTitleOverride(const QString& title);
   void updateTabTitle(TerminalTab* tab, const QString& title);
   void updateTabBarVisibility();
+  void toggleTabOverview();
+  void hideTabOverview();
   bool selectTab(int value);
   void toggleCommandPalette(TerminalWidget* source);
 
   GhosttyApp* m_app;
   QTabBar* m_tabBar;
   QStackedWidget* m_stack;
+  QListWidget* m_overview;
   Role m_role;
   QString m_titleOverride;
   TabBarVisibility m_tabBarVisibility = TabBarVisibility::Auto;

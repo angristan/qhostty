@@ -5,13 +5,21 @@
 #include "TerminalWidget.h"
 
 #include <QBoxLayout>
+#include <QLabel>
 #include <QMessageBox>
+#include <QMouseEvent>
+#include <QRubberBand>
 #include <QSplitter>
+
+#include <algorithm>
 
 TerminalTab::TerminalTab(GhosttyApp* app,
                          QWidget* parent,
                          const ghostty_surface_config_s* baseConfig)
-    : QWidget(parent), m_app(app), m_layout(new QVBoxLayout(this)) {
+    : QWidget(parent),
+      m_app(app),
+      m_layout(new QVBoxLayout(this)),
+      m_dropPreview(new QRubberBand(QRubberBand::Rectangle, this)) {
   m_layout->setContentsMargins(0, 0, 0, 0);
   m_layout->setSpacing(0);
 
@@ -19,6 +27,8 @@ TerminalTab::TerminalTab(GhosttyApp* app,
   m_layout->addWidget(terminal);
   connectTerminal(terminal);
   setActive(terminal);
+  updateHandles();
+  connect(this, &TerminalTab::configChanged, this, &TerminalTab::updateHandles);
 }
 
 QList<TerminalWidget*> TerminalTab::terminals() const {
@@ -64,7 +74,15 @@ TerminalWidget* TerminalTab::newSplit(
   auto* terminal = new TerminalWidget(m_app, nullptr, &config);
   source->freeInheritedConfig(config);
   connectTerminal(terminal);
+  insertSplit(terminal, source, direction);
+  setActive(terminal);
+  terminal->setFocus(Qt::ShortcutFocusReason);
+  updateHandles();
+  return terminal;
+}
 
+void TerminalTab::insertSplit(TerminalWidget* terminal, TerminalWidget* source,
+                              ghostty_action_split_direction_e direction) {
   const bool horizontal = direction == GHOSTTY_SPLIT_DIRECTION_LEFT ||
                           direction == GHOSTTY_SPLIT_DIRECTION_RIGHT;
   const bool before = direction == GHOSTTY_SPLIT_DIRECTION_LEFT ||
@@ -95,7 +113,7 @@ TerminalWidget* TerminalTab::newSplit(
       const int sourceIndex = parentSplitter->indexOf(source);
       parentSplitter->replaceWidget(sourceIndex, splitter);
     } else {
-      m_layout->replaceWidget(source, splitter);
+      delete m_layout->replaceWidget(source, splitter);
     }
 
     if (before) {
@@ -109,10 +127,93 @@ TerminalWidget* TerminalTab::newSplit(
     // for the existing terminal until the new OpenGL surface is realized.
     splitter->setSizes({extent, extent});
   }
+}
 
-  setActive(terminal);
-  terminal->setFocus(Qt::ShortcutFocusReason);
-  return terminal;
+void TerminalTab::updateHandles() {
+  const auto panes = terminals();
+  for (auto* pane : panes) {
+    const char* mode = nullptr;
+    ghostty_config_get(pane->config(), &mode, "drag-handle",
+                       sizeof("drag-handle") - 1);
+    auto* handle = pane->findChild<QLabel*>("qhostty-split-handle");
+    handle->setVisible(QByteArrayView(mode) == "always" ||
+                       (QByteArrayView(mode) != "never" && panes.size() > 1));
+  }
+}
+
+bool TerminalTab::eventFilter(QObject* watched, QEvent* event) {
+  if (event->type() == QEvent::Resize) {
+    if (auto* pane = qobject_cast<TerminalWidget*>(watched)) {
+      auto* handle = pane->findChild<QLabel*>("qhostty-split-handle");
+      handle->move((pane->width() - handle->width()) / 2, 0);
+    }
+  }
+  if (auto* handle = qobject_cast<QLabel*>(watched)) {
+    if (event->type() == QEvent::Hide) {
+      m_dropPreview->hide();
+    } else if (event->type() == QEvent::MouseButtonPress ||
+               event->type() == QEvent::MouseMove ||
+               event->type() == QEvent::MouseButtonRelease) {
+      auto* mouse = static_cast<QMouseEvent*>(event);
+      const bool release = event->type() == QEvent::MouseButtonRelease;
+      if (mouse->button() == Qt::LeftButton ||
+          mouse->buttons().testFlag(Qt::LeftButton)) {
+        if (event->type() != QEvent::MouseButtonPress) {
+          dragSplit(qobject_cast<TerminalWidget*>(handle->parentWidget()),
+                    handle->mapTo(this, mouse->pos()), release);
+        }
+        return true;
+      }
+    }
+  }
+  return QWidget::eventFilter(watched, event);
+}
+
+void TerminalTab::dragSplit(TerminalWidget* source, QPoint position, bool drop) {
+  for (auto* target : terminals()) {
+    const QRect pane(target->mapTo(this, QPoint()), target->size());
+    if (target == source || !target->isVisible() || !pane.contains(position)) {
+      continue;
+    }
+
+    // Choose the closest edge in normalized coordinates, like GTK.
+    const double x = static_cast<double>(position.x() - pane.x()) / pane.width();
+    const double y = static_cast<double>(position.y() - pane.y()) / pane.height();
+    const double edge = std::min({x, 1 - x, y, 1 - y});
+    QRect preview = pane;
+    ghostty_action_split_direction_e direction;
+    if (edge == x) {
+      direction = GHOSTTY_SPLIT_DIRECTION_LEFT;
+      preview.setRight(pane.center().x());
+    } else if (edge == 1 - x) {
+      direction = GHOSTTY_SPLIT_DIRECTION_RIGHT;
+      preview.setLeft(pane.center().x());
+    } else if (edge == y) {
+      direction = GHOSTTY_SPLIT_DIRECTION_UP;
+      preview.setBottom(pane.center().y());
+    } else {
+      direction = GHOSTTY_SPLIT_DIRECTION_DOWN;
+      preview.setTop(pane.center().y());
+    }
+    if (!drop) {
+      m_dropPreview->setGeometry(preview);
+      m_dropPreview->show();
+      return;
+    }
+    m_dropPreview->hide();
+    auto* active = m_active;
+    auto* splitter = qobject_cast<QSplitter*>(source->parentWidget());
+    source->setParent(this);
+    collapseSplitter(splitter);
+    insertSplit(source, target, direction);
+    updateZoomVisibility(false);
+    present(active);
+    return;
+  }
+  m_dropPreview->hide();
+  if (drop) {
+    present(m_active);
+  }
 }
 
 bool TerminalTab::closeSurface(TerminalWidget* surface) {
@@ -141,6 +242,7 @@ bool TerminalTab::closeSurface(TerminalWidget* surface) {
     m_zoomed = false;
   }
   setActive(remaining.contains(active) ? active : remaining.constFirst());
+  updateHandles();
   if (hadFocus || active == surface) {
     m_active->setFocus(Qt::OtherFocusReason);
   }
@@ -268,6 +370,21 @@ void TerminalTab::connectTerminal(TerminalWidget* terminal) {
           [this](TerminalWidget* surface) { closeSurface(surface); });
   connect(terminal, &TerminalWidget::configChanged, this,
           &TerminalTab::configChanged);
+
+  auto* handle = new QLabel(QStringLiteral("•••"), terminal);
+  handle->setObjectName(QStringLiteral("qhostty-split-handle"));
+  handle->setToolTip(tr("Drag to move this split"));
+  // Stop Qt from focusing the parent terminal on mouse press.
+  handle->setFocusPolicy(Qt::ClickFocus);
+  handle->setCursor(Qt::OpenHandCursor);
+  handle->setAlignment(Qt::AlignCenter);
+  handle->setFixedSize(40, 14);
+  handle->setStyleSheet(QStringLiteral(
+      "QLabel { background: palette(button); color: palette(button-text); "
+      "border-radius: 4px; } QLabel:hover { background: palette(highlight); "
+      "color: palette(highlighted-text); }"));
+  handle->installEventFilter(this);
+  terminal->installEventFilter(this);
 }
 
 void TerminalTab::setActive(TerminalWidget* terminal) {
@@ -285,14 +402,16 @@ void TerminalTab::collapseSplitter(QSplitter* splitter) {
   }
 
   QWidget* remaining = splitter->widget(0);
-  remaining->setParent(nullptr);
+  remaining->setParent(this);
   if (auto* parentSplitter =
           qobject_cast<QSplitter*>(splitter->parentWidget())) {
     const int index = parentSplitter->indexOf(splitter);
     parentSplitter->replaceWidget(index, remaining);
   } else {
-    m_layout->replaceWidget(splitter, remaining);
+    delete m_layout->replaceWidget(splitter, remaining);
   }
+  remaining->show();
+  splitter->setParent(nullptr);
   splitter->deleteLater();
 }
 

@@ -9,8 +9,10 @@
 #include <QCloseEvent>
 #include <QDebug>
 #include <QInputDialog>
+#include <QListWidget>
 #include <QMenu>
 #include <QScreen>
+#include <QShortcut>
 #include <QStackedWidget>
 #include <QTabBar>
 #include <QTimer>
@@ -52,6 +54,7 @@ MainWindow::MainWindow(GhosttyApp* app,
       m_app(app),
       m_tabBar(new QTabBar(this)),
       m_stack(new QStackedWidget(this)),
+      m_overview(new QListWidget(this)),
       m_role(role) {
   setAttribute(Qt::WA_DeleteOnClose, true);
   setObjectName(QStringLiteral("qhostty-window"));
@@ -72,8 +75,32 @@ MainWindow::MainWindow(GhosttyApp* app,
   layout->setSpacing(0);
   layout->addWidget(m_tabBar);
   layout->addWidget(m_stack, 1);
+  layout->addWidget(m_overview, 1);
   setCentralWidget(central);
   resize(1000, 650);
+
+  m_overview->hide();
+  m_overview->setObjectName(QStringLiteral("qhostty-tab-overview"));
+  m_overview->setAccessibleName(tr("Tab overview"));
+  m_overview->setViewMode(QListView::IconMode);
+  m_overview->setMovement(QListView::Static);
+  m_overview->setResizeMode(QListView::Adjust);
+  m_overview->setIconSize(QSize(256, 160));
+  m_overview->setGridSize(QSize(288, 204));
+  m_overview->setTextElideMode(Qt::ElideRight);
+  auto choose = [this](QListWidgetItem* item) {
+    m_tabBar->setCurrentIndex(m_overview->row(item));
+    hideTabOverview();
+  };
+  connect(m_overview, &QListWidget::itemClicked, this, choose);
+  connect(m_overview, &QListWidget::itemActivated, this, choose);
+  new QShortcut(QKeySequence(Qt::Key_Escape), m_overview,
+                this, &MainWindow::hideTabOverview);
+  // Snapshots correspond to stack indices only until the next layout change.
+  connect(m_stack, &QStackedWidget::widgetRemoved, this,
+          &MainWindow::hideTabOverview);
+  connect(m_tabBar, &QTabBar::currentChanged, this,
+          &MainWindow::hideTabOverview);
 
   connect(m_tabBar, &QTabBar::currentChanged, m_stack,
           &QStackedWidget::setCurrentIndex);
@@ -300,18 +327,9 @@ std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
     case GHOSTTY_ACTION_TOGGLE_BACKGROUND_OPACITY:
       qWarning() << "Background-only opacity toggling is unsupported";
       return false;
-    case GHOSTTY_ACTION_TOGGLE_TAB_OVERVIEW: {
-      QMenu menu(this);
-      for (int index = 0; index < m_tabBar->count(); ++index) {
-        QAction* item = menu.addAction(m_tabBar->tabText(index));
-        item->setCheckable(true);
-        item->setChecked(index == m_tabBar->currentIndex());
-        connect(item, &QAction::triggered, this,
-                [this, index]() { m_tabBar->setCurrentIndex(index); });
-      }
-      menu.exec(m_tabBar->mapToGlobal(QPoint(0, m_tabBar->height())));
+    case GHOSTTY_ACTION_TOGGLE_TAB_OVERVIEW:
+      toggleTabOverview();
       return true;
-    }
     case GHOSTTY_ACTION_PRESENT_TERMINAL:
       if (tab == nullptr || !tab->present(source)) {
         return false;
@@ -524,6 +542,37 @@ void MainWindow::updateTabBarVisibility() {
       m_tabBarVisibility == TabBarVisibility::Always ||
       (m_tabBarVisibility == TabBarVisibility::Auto && m_tabBar->count() > 1);
   m_tabBar->setVisible(visible);
+}
+
+void MainWindow::toggleTabOverview() {
+  if (!m_overview->isHidden()) {
+    hideTabOverview();
+    return;
+  }
+  const QSize size = m_overview->iconSize() * devicePixelRatioF();
+  for (int i = 0; i < m_stack->count(); ++i) {
+    const auto preview = m_stack->widget(i)->grab().scaled(
+        size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    auto* item = new QListWidgetItem(QIcon(preview), m_tabBar->tabText(i),
+                                     m_overview);
+    item->setToolTip(item->text());
+  }
+  m_stack->hide();
+  m_overview->show();
+  m_overview->setCurrentRow(m_tabBar->currentIndex());
+  m_overview->setFocus();
+}
+
+void MainWindow::hideTabOverview() {
+  if (m_overview->isHidden()) {
+    return;
+  }
+  m_overview->hide();
+  m_overview->clear();
+  m_stack->show();
+  if (auto* tab = currentTab()) {
+    tab->activeTerminal()->setFocus();
+  }
 }
 
 void MainWindow::toggleCommandPalette(TerminalWidget* source) {
