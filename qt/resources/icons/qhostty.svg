@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64">
+  <title>Qhostty</title>
+  <defs>
+    <linearGradient id="tile" x2="0" y2="1">
+      <stop stop-color="#293958"/>
+      <stop offset="1" stop-color="#10172e"/>
+    </linearGradient>
+    <linearGradient id="q" x1="0.1" y1="0" x2="0.85" y2="1">
+      <stop stop-color="#82ffe2"/>
+      <stop offset="0.48" stop-color="#36dedf"/>
+      <stop offset="1" stop-color="#519aff"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="3" width="60" height="60" rx="14" fill="#060c22" opacity=".3"/>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#tile)"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="13.5" fill="none" stroke="#fff" stroke-opacity=".14"/>
+  <path fill="url(#q)" fill-rule="evenodd"
+        d="M31 9a22 22 0 0 1 17.9 34.8l7.6 7.6-5.1 5.1-7.6-7.6A22 22 0 1 1 31 9Zm0 7a15 15 0 1 0 0 30 15 15 0 1 0 0-30Z"/>
+  <path d="m24 25 6 6-6 6m8 0h7" fill="none" stroke="white" stroke-width="4" stroke-linejoin="round"/>
+</svg>

@@ -1,10 +1,10 @@
-# Qhostty
+# <img src="qt/resources/icons/qhostty.svg" width="40" height="40" alt=""> Qhostty
 
 Qhostty is an experimental native Qt 6 frontend for the [Ghostty](https://ghostty.org/) terminal core. It targets KDE Plasma on Linux and does not use GTK or libadwaita at runtime.
 
 ## GTK vs Qt on KDE Plasma
 
-The terminal configuration and content are the same. Only the Linux frontend changes. Select an image to view it at full size.
+Both windows show the same Bash script in Vim and its color palette in the adjacent pane. Select a screenshot to see the tabs and window controls at full size.
 
 <table>
   <tr>
@@ -12,8 +12,8 @@ The terminal configuration and content are the same. Only the Linux frontend cha
     <th>Qhostty · Qt 6</th>
   </tr>
   <tr>
-    <td><a href="docs/screenshots/ghostty-gtk.png"><img src="docs/screenshots/ghostty-gtk.png" alt="Ghostty GTK frontend on KDE Plasma"></a></td>
-    <td><a href="docs/screenshots/qhostty-qt.png"><img src="docs/screenshots/qhostty-qt.png" alt="Qhostty Qt 6 frontend on KDE Plasma"></a></td>
+    <td><a href="docs/screenshots/ghostty-gtk.png"><img src="docs/screenshots/ghostty-gtk.png" alt="Ghostty GTK on KWin Wayland with Vim and a color palette in two panes"></a></td>
+    <td><a href="docs/screenshots/qhostty-qt.png"><img src="docs/screenshots/qhostty-qt.png" alt="Qhostty on KWin Wayland with the same Vim session and palette in Qt split panes"></a></td>
   </tr>
 </table>
 
@@ -123,7 +123,6 @@ A Plasma Wayland smoke test must cover shell rendering, keyboard shortcuts, IME 
 - Secure keyboard entry has no reliable Linux equivalent. Structural undo/redo, background-only opacity toggling, and built-in update checks are reported as unsupported and omitted from the command palette.
 - Floating and activation requests remain subject to the Wayland compositor's focus and stacking policy.
 - Application-requested resizing is disabled by default (`vt-window-resize-allowed`). On Wayland, enabling it also requires building with Qt 6.8+ and matching Qt Wayland private development headers so Qhostty can skip tiled windows.
-- Qhostty temporarily reuses Ghostty’s icon.
-- NVIDIA, ibus, fcitx, CJK input, and 200% scaling still need broader manual hardware coverage.
+- AMD and NVIDIA rendering, physical mixed-DPI displays, and CJK input still need broader testing.
 
 See [PLAN.md](PLAN.md) for the roadmap. Qhostty is independent from the official Ghostty project and uses the [MIT license](LICENSE).
